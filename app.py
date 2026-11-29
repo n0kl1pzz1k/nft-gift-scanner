@@ -773,9 +773,25 @@ async def _run_gram_deposit_indexer():
         except asyncio.CancelledError:
             raise
         except Exception as exc:
-            logging.getLogger("hassle_nft.gram").warning(
-                "GRAM deposit indexer cycle failed: %s", type(exc).__name__
-            )
+            logger = logging.getLogger("hassle_nft.gram")
+            if isinstance(exc, httpx.HTTPStatusError):
+                response = exc.response
+                # Bounded provider response helps distinguish auth, rate-limit,
+                # and address errors. Never log request headers or credentials.
+                response_hint = (response.text or "").replace("\n", " ")[:300]
+                endpoint = response.request.url.path if response.request else "unknown"
+                logger.warning(
+                    "GRAM deposit indexer provider_error status=%s endpoint=%s response=%r",
+                    response.status_code, endpoint, response_hint,
+                )
+            elif isinstance(exc, httpx.RequestError):
+                logger.warning(
+                    "GRAM deposit indexer network_error type=%s", type(exc).__name__
+                )
+            else:
+                logger.exception(
+                    "GRAM deposit indexer cycle failed type=%s", type(exc).__name__
+                )
         await asyncio.sleep(15)
 
 
