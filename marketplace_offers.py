@@ -17,7 +17,7 @@ from typing import Callable, Literal
 
 from fastapi import APIRouter, Body, Header, HTTPException, Query
 
-from marketplace import _enforce_user_rate_limit, _verified_asset_actions_enabled, _test_unverified_assets_allowed, _migrate_legacy_marketplace_table_names, _checkout_enabled_for_order
+from marketplace import _enforce_user_rate_limit, _verified_asset_actions_enabled, _test_unverified_assets_allowed, _migrate_legacy_marketplace_table_names, _checkout_enabled_for_order, _ton_amount_has_valid_precision
 from database import begin_write, select_for_update, require_sqlite_connection, db as _database_db
 from pydantic import BaseModel, Field, field_validator
 from marketplace_payments import list_escrow_events
@@ -609,6 +609,9 @@ def create_marketplace_offers_router(
             if order["currency"] == "XTR" and payload.amount != payload.amount.to_integral_value():
                 conn.rollback()
                 raise HTTPException(status_code=422, detail="Star offers must be whole numbers")
+            if order["currency"] == "TON" and not _ton_amount_has_valid_precision(payload.amount):
+                conn.rollback()
+                raise HTTPException(status_code=422, detail="TON offers support at most 9 decimal places")
             if not _test_unverified_assets_allowed():
                 verified_asset = conn.execute(
                     """SELECT 1 FROM verified_assets
@@ -727,6 +730,9 @@ def create_marketplace_offers_router(
             if order["currency"] == "XTR" and amount != amount.to_integral_value():
                 conn.rollback()
                 raise HTTPException(status_code=409, detail="Telegram Stars prices must be whole numbers")
+            if order["currency"] == "TON" and not _ton_amount_has_valid_precision(amount):
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="The listing price exceeds TON nanoton precision")
 
             if order["currency"] == "TON":
                 wallets = conn.execute(
@@ -881,6 +887,9 @@ def create_marketplace_offers_router(
                 if row["currency"] == "XTR" and payload.amount != payload.amount.to_integral_value():
                     conn.rollback()
                     raise HTTPException(status_code=422, detail="Star offers must be whole numbers")
+                if row["currency"] == "TON" and not _ton_amount_has_valid_precision(payload.amount):
+                    conn.rollback()
+                    raise HTTPException(status_code=422, detail="TON offers support at most 9 decimal places")
                 changed = conn.execute(
                     """UPDATE marketplace_offers SET amount=?, note=?, updated_at=?
                        WHERE id=? AND status='pending'""",
