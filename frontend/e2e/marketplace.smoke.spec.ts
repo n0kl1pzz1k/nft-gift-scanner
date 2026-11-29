@@ -6,6 +6,11 @@ async function stubTelegramAndApi(page: import('@playwright/test').Page, authent
     if (message.type() === 'error') console.error('[e2e console error]', message.text());
   });
   page.on('requestfailed', request => console.error('[e2e request failed]', request.url(), request.failure()?.errorText));
+  page.on('response', response => {
+    if (response.url().includes('/src/main.ts') || response.url().includes('/@vite/client')) {
+      console.log('[e2e app resource]', response.status(), response.url());
+    }
+  });
   await page.route('https://telegram.org/js/telegram-web-app.js', async route => {
     await route.fulfill({
       status: 200,
@@ -46,6 +51,7 @@ test('Mini App boots, signals Telegram ready, and renders the real empty catalog
   await stubTelegramAndApi(page);
 
   await page.goto('/');
+  console.log('[e2e app root]', await page.locator('#app').getAttribute('data-boot-state'), JSON.stringify(await page.locator('#app').innerText()));
   await expect(page).toHaveTitle(/HASSLE NFT/);
   await expect(page.locator('.market-heading-row')).toBeVisible();
   await expect(page.locator('.market-empty')).toBeVisible();
