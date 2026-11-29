@@ -444,6 +444,20 @@ async def marketplace_gram_price():
     }
 
 
+@app.get("/api/marketplace/gram-price")
+async def marketplace_gram_price():
+    """Indicative GRAM (TON) spot conversion for display and deposit minimum checks."""
+    price, fetched_at = await _get_gram_usd_price()
+    return {
+        "currency": "GRAM",
+        "quote_currency": "USD",
+        "price": format(price, ".10g"),
+        "source": "CoinGecko",
+        "fetched_at": fetched_at,
+        "minimum_deposit_usd": os.getenv("HASSLE_GRAM_DEPOSIT_MIN_USD", "0.001"),
+    }
+
+
 @app.get("/api/marketplace/balance/me")
 async def marketplace_balance_me(x_telegram_init_data: str | None = Header(default=None)):
     """Return spendable user funds separately from unsettled seller proceeds."""
