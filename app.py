@@ -60,6 +60,32 @@ _shadow_migration_task = None
 _deal_expiry_task = None
 _gram_deposit_task = None
 
+_gram_usd_price_cache: dict[str, float] = {"price": 0.0, "fetched_at": 0.0}
+
+async def _get_gram_usd_price() -> tuple[float, int]:
+    """Return a short-lived indicative TON/USD spot quote; never used to settle ledger funds."""
+    now = int(time.time())
+    cached_price = float(_gram_usd_price_cache.get("price") or 0)
+    cached_at = int(_gram_usd_price_cache.get("fetched_at") or 0)
+    if cached_price > 0 and now - cached_at < 60:
+        return cached_price, cached_at
+    try:
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            response = await client.get(
+                "https://api.coingecko.com/api/v3/simple/price",
+                params={"ids": "the-open-network", "vs_currencies": "usd"},
+                headers={"accept": "application/json"},
+            )
+            response.raise_for_status()
+            price = float(response.json()["the-open-network"]["usd"])
+        if not (price > 0 and price < 1_000_000):
+            raise ValueError("Invalid TON/USD quote")
+    except Exception as exc:
+        if cached_price > 0 and now - cached_at < 900:
+            return cached_price, cached_at
+        raise HTTPException(status_code=503, detail="GRAM/USD quote is temporarily unavailable") from exc
+    _gram_usd_price_cache.update({"price": price, "fetched_at": float(now)})
+    return price, now
 
 
 
@@ -404,6 +430,20 @@ async def telegram_auth(payload: TelegramAuthRequest):
         "user": profile,
     }
 
+@app.get("/api/marketplace/gram-price")
+async def marketplace_gram_price():
+    """Indicative GRAM (TON) spot conversion for display and deposit minimum checks."""
+    price, fetched_at = await _get_gram_usd_price()
+    return {
+        "currency": "GRAM",
+        "quote_currency": "USD",
+        "price": format(price, ".10g"),
+        "source": "CoinGecko",
+        "fetched_at": fetched_at,
+        "minimum_deposit_usd": os.getenv("HASSLE_GRAM_DEPOSIT_MIN_USD", "0.001"),
+    }
+
+
 @app.get("/api/marketplace/balance/me")
 async def marketplace_balance_me(x_telegram_init_data: str | None = Header(default=None)):
     """Return spendable user funds separately from unsettled seller proceeds."""
@@ -464,6 +504,22 @@ async def create_gram_deposit(
     user_id = str(user["id"])
     _enforce_user_rate_limit(user_id, "gram_deposit_create", 8, 3600)
     treasury, network = _gram_deposit_configuration()
+    from decimal import Decimal, InvalidOperation
+    try:
+        minimum_usd = Decimal(os.getenv("HASSLE_GRAM_DEPOSIT_MIN_USD", "0.001"))
+        amount_gram = Decimal(str(payload.amount_gram))
+        if not minimum_usd.is_finite() or minimum_usd <= 0:
+            raise ValueError("Invalid configured minimum")
+        if not amount_gram.is_finite() or amount_gram <= 0:
+            raise ValueError("Invalid deposit amount")
+        gram_usd_price, _ = await _get_gram_usd_price()
+        if amount_gram * Decimal(str(gram_usd_price)) < minimum_usd:
+            raise HTTPException(
+                status_code=422,
+                detail=f"Minimum deposit is ${format(minimum_usd, 'f')} USD equivalent; network fees are separate",
+            )
+    except (InvalidOperation, ValueError) as exc:
+        raise HTTPException(status_code=503, detail="GRAM deposit minimum is temporarily unavailable") from exc
     ttl = max(300, min(int(os.getenv("HASSLE_GRAM_DEPOSIT_TTL_SECONDS", "1800")), 86400))
     try:
         with marketplace._db() as connection:
