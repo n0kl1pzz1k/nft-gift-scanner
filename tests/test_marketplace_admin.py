@@ -38,6 +38,8 @@ class MarketplaceAdminConsoleTests(unittest.TestCase):
                    VALUES ('9002','member','Member','','','','0',1,1)"""
             )
             conn.commit()
+        marketplace.accept_legal_consent("9001", app.LEGAL_CONSENT_VERSION, True)
+        marketplace.accept_legal_consent("9002", app.LEGAL_CONSENT_VERSION, True)
         self.admin_token = marketplace.create_telegram_session("9001")
         self.member_token = marketplace.create_telegram_session("9002")
         self.env = patch.dict(os.environ, {"ADMIN_TELEGRAM_IDS": "9001", "APP_ENV": "test"})
