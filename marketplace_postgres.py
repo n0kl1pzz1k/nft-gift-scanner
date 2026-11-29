@@ -7,7 +7,6 @@ _TABLES = (
 """CREATE TABLE IF NOT EXISTS telegram_users (telegram_id TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT '', first_name TEXT NOT NULL DEFAULT '', last_name TEXT NOT NULL DEFAULT '', photo_url TEXT NOT NULL DEFAULT '', language_code TEXT NOT NULL DEFAULT '', is_premium BOOLEAN NOT NULL DEFAULT FALSE, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)""",
 """CREATE TABLE IF NOT EXISTS user_profiles (profile_id TEXT PRIMARY KEY, telegram_id TEXT NOT NULL UNIQUE REFERENCES telegram_users(telegram_id), display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)""",
 """CREATE TABLE IF NOT EXISTS legal_consents (telegram_id TEXT NOT NULL REFERENCES telegram_users(telegram_id), version TEXT NOT NULL, accepted_at BIGINT NOT NULL, PRIMARY KEY(telegram_id,version))""",
-"""CREATE INDEX IF NOT EXISTS idx_legal_consents_user_time ON legal_consents(telegram_id,accepted_at DESC)""",
 """CREATE TABLE IF NOT EXISTS telegram_sessions (token_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL REFERENCES telegram_users(telegram_id), created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, revoked_at BIGINT)""",
 """CREATE TABLE IF NOT EXISTS telegram_initdata_uses (initdata_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, consumed_at BIGINT NOT NULL, expires_at BIGINT NOT NULL)""",
 """CREATE TABLE IF NOT EXISTS telegram_update_inbox (update_id BIGINT PRIMARY KEY, payload_hash TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('processing','processed')), received_at BIGINT NOT NULL, lease_until BIGINT NOT NULL, processed_at BIGINT, attempts INTEGER NOT NULL DEFAULT 1)""",
@@ -29,6 +28,7 @@ _TABLES = (
 _INDEXES = (
 "CREATE INDEX IF NOT EXISTS idx_telegram_users_updated ON telegram_users(updated_at DESC)",
 "CREATE INDEX IF NOT EXISTS idx_user_profiles_updated ON user_profiles(updated_at DESC)",
+"CREATE INDEX IF NOT EXISTS idx_legal_consents_user_time ON legal_consents(telegram_id,accepted_at DESC)",
 "CREATE INDEX IF NOT EXISTS idx_telegram_sessions_user ON telegram_sessions(telegram_id,expires_at DESC)",
 "CREATE INDEX IF NOT EXISTS idx_telegram_initdata_expiry ON telegram_initdata_uses(expires_at)",
 "CREATE INDEX IF NOT EXISTS idx_telegram_update_inbox_status ON telegram_update_inbox(status,lease_until)",
@@ -103,7 +103,7 @@ def _expected_table_columns() -> dict[str, set[str]]:
 
 def verify_postgres_marketplace_schema(connection: Any) -> dict[str, Any]:
     tables = {str(r["table_name"]) for r in connection.execute("SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() AND table_type='BASE TABLE'").fetchall()}
-    expected_tables = {name for name in ("telegram_users","user_profiles","telegram_sessions","telegram_initdata_uses","telegram_update_inbox","user_favorites","marketplace_orders","verified_assets","verified_asset_traits","marketplace_order_events","marketplace_order_revisions","marketplace_order_reports","api_rate_limits","app_settings","telegram_business_connections","telegram_business_gift_refs","asset_ownership_history","asset_owner_transfer_authorizations","security_audit_events")}
+    expected_tables = {name for name in ("telegram_users","user_profiles","legal_consents","telegram_sessions","telegram_initdata_uses","telegram_update_inbox","user_favorites","marketplace_orders","verified_assets","verified_asset_traits","marketplace_order_events","marketplace_order_revisions","marketplace_order_reports","api_rate_limits","app_settings","telegram_business_connections","telegram_business_gift_refs","asset_ownership_history","asset_owner_transfer_authorizations","security_audit_events")}
     column_rows = connection.execute(
         "SELECT table_name,column_name FROM information_schema.columns WHERE table_schema=current_schema()"
     ).fetchall()
