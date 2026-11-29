@@ -459,6 +459,7 @@
         throw new Error(data.detail?.message || data.detail || 'Unable to save acceptance');
       }
       legalConsentAccepted = true;
+      legalConsentChecked = false;
       await loadAuthenticatedWorkspace();
       notice = lang === 'ru' ? 'Условия приняты. Добро пожаловать в HASSLE NFT.' : 'Terms accepted. Welcome to HASSLE NFT.';
     } catch (error) {
@@ -2601,7 +2602,7 @@
           <p>{lang === 'ru' ? 'Ознакомься с документами платформы. Для доступа к аккаунту и функциям маркетплейса необходимо принять актуальную редакцию условий.' : 'Please review the platform documents. Acceptance of the current version is required to use your account and marketplace features.'}</p>
           <div class="legal-consent-docs">
             {#each (lang === 'ru' ? ['Политика конфиденциальности','Пользовательское соглашение','Правила маркетплейса','Платежи и комиссии','Возвраты и споры','Риски цифровых активов','Поддержка и контакты'] : ['Privacy Policy','Terms of Service','Marketplace Rules','Payments and Fees','Refunds and Disputes','Digital Asset Risks','Support and Contacts']) as doc, i}
-              <button type="button" onclick={() => legalOpenRequest = i + 1}>{doc}<span>↗</span></button>
+              <button type="button" onclick={() => legalOpenRequest = legalOpenRequest + 7 + i + 1}>{doc}<span>↗</span></button>
             {/each}
           </div>
           <label class="legal-consent-check">
