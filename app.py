@@ -35,7 +35,8 @@ from marketplace_admin import create_marketplace_admin_router
 from gram_deposits import (
     GramDepositError, build_ton_connect_comment_payload, confirm_gram_deposit,
     create_gram_deposit_intent, expire_gram_deposit_intents,
-    initialize_gram_deposit_schema, list_pending_gram_deposits,
+    extract_incoming_transaction, initialize_gram_deposit_schema,
+    list_pending_gram_deposits,
 )
 from gram_withdrawals import (
     GramWithdrawalError, create_gram_withdrawal, initialize_gram_withdrawal_schema,
@@ -705,6 +706,7 @@ async def list_my_gram_withdrawals(
 
 async def _run_gram_deposit_indexer():
     """Poll canonical treasury account history; client callbacks never credit funds."""
+    last_scan_log_at = 0
     while True:
         try:
             if (
@@ -723,6 +725,10 @@ async def _run_gram_deposit_indexer():
                     oldest_created = min(int(item["created_at"]) for item in pending)
                     before_lt = None
                     processed = 0
+                    scanned_transactions = 0
+                    incoming_messages = 0
+                    decoded_comments = 0
+                    hassle_memos = 0
                     async with httpx.AsyncClient(
                         timeout=20,
                         headers={"Authorization": f"Bearer {token}"},
@@ -743,6 +749,16 @@ async def _run_gram_deposit_indexer():
                             oldest_lt = None
                             oldest_utime = None
                             for transaction in transactions:
+                                scanned_transactions += 1
+                                incoming = transaction.get("in_msg") or transaction.get("in_message")
+                                if isinstance(incoming, dict):
+                                    incoming_messages += 1
+                                extracted = extract_incoming_transaction(transaction)
+                                if extracted is not None:
+                                    if extracted["memo"]:
+                                        decoded_comments += 1
+                                    if extracted["memo"].startswith("HASSLE:"):
+                                        hassle_memos += 1
                                 try:
                                     tx_lt = int(transaction.get("lt") or 0)
                                     tx_utime = int(transaction.get("utime") or 0)
@@ -768,6 +784,15 @@ async def _run_gram_deposit_indexer():
                         logging.getLogger("hassle_nft.gram").info(
                             "confirmed_gram_deposits=%s", processed
                         )
+                    now = int(time.time())
+                    if now - last_scan_log_at >= 60:
+                        logging.getLogger("hassle_nft.gram").info(
+                            "GRAM deposit indexer scan pending=%s scanned=%s incoming=%s "
+                            "decoded_comments=%s hassle_memos=%s confirmed=%s",
+                            len(pending), scanned_transactions, incoming_messages,
+                            decoded_comments, hassle_memos, processed,
+                        )
+                        last_scan_log_at = now
                 with marketplace._db() as connection:
                     expire_gram_deposit_intents(connection)
         except asyncio.CancelledError:
