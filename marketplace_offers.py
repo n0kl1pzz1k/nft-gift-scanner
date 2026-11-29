@@ -933,7 +933,7 @@ def create_marketplace_offers_router(
                         raise HTTPException(status_code=409, detail="The listing no longer has a verified owner asset")
                 open_deal = conn.execute(
                     """SELECT id FROM marketplace_deals
-                       WHERE order_id = ? AND status NOT IN ('cancelled', 'expired')""",
+                       WHERE order_id = ? AND status NOT IN ('cancelled', 'expired', 'completed')""",
                     (row["order_id"],),
                 ).fetchone()
                 if open_deal is not None:
