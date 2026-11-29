@@ -105,6 +105,7 @@ jobs:
 
   ton-multisig-upstream:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout HASSLE NFT
         uses: actions/checkout@v4
