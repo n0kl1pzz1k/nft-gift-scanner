@@ -496,3 +496,14 @@ button:not(:disabled):active{transform:translateY(1px)!important}
     font-size: 16px !important;
   }
 }
+
+
+/* Asset placeholders use neutral category artwork instead of the HASSLE brand mark. */
+.asset-preview-placeholder .asset-placeholder-icon {
+  width: 62px !important;
+  height: 62px !important;
+  max-height: none !important;
+  color: rgba(207, 225, 240, .72) !important;
+  opacity: .82 !important;
+  filter: drop-shadow(0 10px 22px rgba(0, 0, 0, .24));
+}
