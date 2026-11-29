@@ -1799,7 +1799,7 @@
     authRestoreBusy = true;
     let savedToken = '';
     try { savedToken = sessionStorage.getItem('hassle-nft-session-v1') || ''; } catch {}
-    if (!savedToken.startsWith('grs_')) return false;
+    if (!savedToken.startsWith('grs_')) { authRestoreBusy = false; return false; }
     authToken = savedToken;
     try {
       const response = await fetchWithTimeout(API + '/api/auth/me', { headers: authHeaders() }, 8000);
