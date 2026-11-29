@@ -177,6 +177,7 @@ class TonConnectApiTests(unittest.TestCase):
                 ("-239", address, "101", "b" * 64, "c" * 64, 1, 1),
             )
         marketplace.upsert_telegram_user({"id": "202", "first_name": "Other account"})
+        marketplace.accept_legal_consent("202", app.LEGAL_CONSENT_VERSION, True)
         other_session = marketplace.create_telegram_session("202")
         other = self.client.delete(
             f"/api/ton-proof/wallets/-239/{address}",
