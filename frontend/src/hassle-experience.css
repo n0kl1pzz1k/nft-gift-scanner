@@ -428,3 +428,30 @@ button:not(:disabled):active{transform:translateY(1px)!important}
     transform: none !important;
   }
 }
+
+
+/* Clear, non-interactive state for marketplace actions that are not shipped yet. */
+.offer-unavailable-state{
+  display:grid;
+  gap:8px;
+  margin:14px 0;
+  padding:15px 16px;
+  border:1px solid rgba(229,194,124,.22);
+  border-radius:14px;
+  background:linear-gradient(145deg,rgba(229,194,124,.09),rgba(16,22,30,.92));
+}
+.offer-unavailable-state strong{
+  color:#f3dfb7;
+  font-size:13px;
+  line-height:1.4;
+}
+.offer-unavailable-state p{
+  margin:0;
+  color:#b5bfca;
+  font-size:12px;
+  line-height:1.6;
+}
+@media(prefers-reduced-motion:no-preference){
+  .offer-unavailable-state{animation:hx-state-in .22s ease-out both}
+  @keyframes hx-state-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+}
