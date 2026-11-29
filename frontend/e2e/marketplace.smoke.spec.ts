@@ -37,6 +37,21 @@ async function stubTelegramAndApi(page: import('@playwright/test').Page, authent
       await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ authenticated: authenticated, user: authenticated ? user : null, is_admin: false }) });
       return;
     }
+    if (url.pathname.endsWith('/api/legal/consent')) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ required_version: 'test', accepted: authenticated }) });
+      return;
+    }
+    if (url.pathname.endsWith('/api/ton-proof/wallets/me')) {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ items: authenticated ? [{ address: 'EQwallet', network: '-239' }] : [] }) });
+      return;
+    }
+    if (url.pathname.endsWith('/api/payments/gram/deposits') && route.request().method() === 'POST') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({
+        id: 'dep_1', amount_nano: '20000000',
+        ton_connect: { validUntil: 4102444800, network: '-239', messages: [{ address: 'EQtreasury', amount: '20000000', payload: 'te6cckEBAQEAAgAAAEysuc0=' }] },
+      }) });
+      return;
+    }
     let body: Record<string, unknown> = { items: [], total: 0 };
     if (url.pathname.endsWith('/api/marketplace/stats')) {
       body = { active_listings: 0, active_buy_requests: 0, matched_orders: 0, volume_ton: 0, volume_stars: 0, floor_ton: null, floor_stars: null, total_orders: 0, volume_ton_24h: 0, volume_stars_24h: 0, completed_trades_24h: 0, collections: [] };
@@ -272,4 +287,38 @@ test('GRAM top-up sheet is minimal and validates the amount', async ({ page }) =
   await sheet.locator('input').fill('abc');
   await sheet.locator('button.sheet-primary').click();
   await expect(sheet.locator('[role="alert"]')).toBeVisible();
+});
+
+test('GRAM top-up from the profile uses the Telegram session and sends it on the deposit POST', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubTelegramAndApi(page, true);
+  const deposits: Array<{ headers: Record<string, string>; body: string }> = [];
+  page.on('request', request => {
+    if (request.url().endsWith('/api/payments/gram/deposits') && request.method() === 'POST') {
+      deposits.push({ headers: request.headers(), body: request.postData() || '' });
+    }
+  });
+  await page.goto('/');
+  await expect(page.locator('#app')).toHaveAttribute('data-boot-state', 'ready');
+  await page.locator('.mobile-nav button[data-nav-id="profile"]').click();
+  await page.getByRole('button', { name: /Пополнить|Deposit/ }).first().click();
+  await page.locator('#gram-deposit-amount').fill('0.02');
+  await page.locator('.gram-action-sheet .sheet-primary').click();
+  await expect.poll(() => deposits.length).toBe(1);
+  expect(deposits[0].headers['x-telegram-init-data']).toBe('grs_test_session');
+  expect(JSON.parse(deposits[0].body).amount_gram).toBe('0.02');
+  await expect(page.getByText(/Войдите через Telegram|Sign in with Telegram/)).toHaveCount(0);
+});
+
+test('GRAM top-up outside Telegram says so instead of a sign-in prompt', async ({ page }) => {
+  await stubTelegramAndApi(page, false);
+  await page.goto('/');
+  await expect(page.locator('#app')).toHaveAttribute('data-boot-state', 'ready');
+  await page.locator('.avatar-button').click().catch(() => {});
+  const deposit = page.getByRole('button', { name: /Пополнить|Deposit/ }).first();
+  if (await deposit.count() === 0) return;
+  await deposit.click();
+  await page.locator('#gram-deposit-amount').fill('0.02');
+  await page.locator('.gram-action-sheet .sheet-primary').click();
+  await expect(page.locator('.gram-deposit-error')).toContainText(/Откройте приложение из Telegram|Open the app from Telegram/);
 });

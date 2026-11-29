@@ -66,7 +66,13 @@
   let gramUsdPrice = $state<number | null>(null);
   let gramDepositMinimumUsd = $state(0.001);
   let gramDepositAmount = $state('');
-  let tonWallet = $state<{ requestDeposit: (tx: any) => Promise<'sent'|'rejected'|'wrong_network'|'not_ready'>; startConnect: () => Promise<void> } | null>(null);
+  type WalletHandle = { requestDeposit: (tx: any) => Promise<'sent'|'rejected'|'wrong_network'|'not_ready'>; startConnect: () => Promise<void> };
+  // TonWalletConnect is mounted separately in the profile and collection views, and the
+  // deposit sheet is opened from the profile. Binding only one instance left the handle
+  // null there and surfaced as a bogus "sign in" error, so each view keeps its own handle.
+  let tonWalletProfile = $state<WalletHandle | null>(null);
+  let tonWalletCreate = $state<WalletHandle | null>(null);
+  const activeWallet = (): WalletHandle | null => (view === 'profile' ? tonWalletProfile : tonWalletCreate) || tonWalletProfile || tonWalletCreate;
   let gramDepositError = $state('');
   let gramDepositDone = $state(false);
   let gramDepositKey: { amount: string; key: string } | null = null;
@@ -875,13 +881,27 @@
         : (ru ? 'Сумма меньше минимальной' : 'Amount is below the minimum');
       return;
     }
-    if (!signedIn || !authToken || !tonWallet) {
-      gramDepositError = ru ? 'Войдите через Telegram' : 'Sign in with Telegram';
+    if (!signedIn || !authToken) {
+      // Mini App opened but the session is missing: re-exchange the live Telegram initData
+      // (verified server-side) before giving up.
+      if (window.Telegram?.WebApp?.initData) {
+        if (!authBusy) await telegramLogin(false);
+      }
+      if (!signedIn || !authToken) {
+        gramDepositError = window.Telegram?.WebApp?.initData
+          ? (ru ? 'Не удалось войти через Telegram. Попробуйте ещё раз' : 'Telegram sign-in failed. Try again')
+          : (ru ? 'Откройте приложение из Telegram' : 'Open the app from Telegram');
+        return;
+      }
+    }
+    const wallet = activeWallet();
+    if (!wallet) {
+      gramDepositError = ru ? 'Кошелёк ещё загружается. Попробуйте ещё раз' : 'Wallet is still loading. Try again';
       return;
     }
     if (!walletConnected) {
       gramDepositError = ru ? 'Подключите кошелёк' : 'Connect your wallet';
-      void tonWallet.startConnect();
+      void wallet.startConnect();
       return;
     }
     gramDepositBusy = true;
@@ -896,7 +916,7 @@
       let transaction;
       try { transaction = buildDepositTransaction(data, check.nano); }
       catch { gramDepositKey = null; throw new Error(ru ? 'Не удалось подготовить платёж. Попробуйте ещё раз' : 'Could not prepare the payment. Try again'); }
-      const result = await tonWallet.requestDeposit(transaction);
+      const result = await wallet.requestDeposit(transaction);
       if (result === 'sent') {
         gramDepositKey = null;
         gramDepositDone = true;
@@ -2075,7 +2095,7 @@
           {/if}
           <button class="refresh-button" type="button" onclick={loadTelegramBusinessStatus}>{lang==='ru'?'Проверить подключение':'Check connection'} ↻</button>
         </div>
-        <TonWalletConnect bind:this={tonWallet} api={API} authToken={authToken} {lang} deliveryRequest={tonDeliveryRequest} paymentRequest={tonPaymentRequest} onPaymentSent={confirmTonPayment} onDeliverySent={async (dealId,boc)=>{tonDeliveryRequest=null;view='offers';try{await request('/api/marketplace/deals/'+encodeURIComponent(dealId)+'/ton-nft-delivery/submitted',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({boc})});notice=lang==='ru'?'Транзакция передачи отправлена. Покупатель должен проверить нового владельца.':'NFT transfer submitted. The buyer must verify the new owner.';}catch{notice=lang==='ru'?'Кошелёк отправил транзакцию. Не повторяй перевод, дождись обновления блокчейна и проверь владельца.':'Wallet submitted the transaction. Do not send it again; wait for the blockchain to update and verify ownership.';}await loadOffersAndDeals();}} onVerified={(address)=>{walletAddress=address;walletConnected=Boolean(address);}} />{#if walletConnected}<button class="ton-wallet-button inventory-import-button" type="button" onclick={importTonWalletAssets} disabled={tonNftImportBusy}>{tonNftImportBusy?(lang==='ru'?'Проверяем NFT…':'Verifying wallet NFTs…'):(lang==='ru'?'↓ Загрузить NFT из кошелька':'↓ Import NFTs')}</button>{/if}{#if tonNftImportMessage}<p class="ton-wallet-message">{tonNftImportMessage}</p>{/if}</div></div>
+        <TonWalletConnect bind:this={tonWalletCreate} api={API} authToken={authToken} {lang} deliveryRequest={tonDeliveryRequest} paymentRequest={tonPaymentRequest} onPaymentSent={confirmTonPayment} onDeliverySent={async (dealId,boc)=>{tonDeliveryRequest=null;view='offers';try{await request('/api/marketplace/deals/'+encodeURIComponent(dealId)+'/ton-nft-delivery/submitted',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({boc})});notice=lang==='ru'?'Транзакция передачи отправлена. Покупатель должен проверить нового владельца.':'NFT transfer submitted. The buyer must verify the new owner.';}catch{notice=lang==='ru'?'Кошелёк отправил транзакцию. Не повторяй перевод, дождись обновления блокчейна и проверь владельца.':'Wallet submitted the transaction. Do not send it again; wait for the blockchain to update and verify ownership.';}await loadOffersAndDeals();}} onVerified={(address)=>{walletAddress=address;walletConnected=Boolean(address);}} />{#if walletConnected}<button class="ton-wallet-button inventory-import-button" type="button" onclick={importTonWalletAssets} disabled={tonNftImportBusy}>{tonNftImportBusy?(lang==='ru'?'Проверяем NFT…':'Verifying wallet NFTs…'):(lang==='ru'?'↓ Загрузить NFT из кошелька':'↓ Import NFTs')}</button>{/if}{#if tonNftImportMessage}<p class="ton-wallet-message">{tonNftImportMessage}</p>{/if}</div></div>
        {#if verifiedAssets.some(asset=>asset.source==='telegram_gift') && !telegramOwnershipSnapshotComplete}<div class="ownership-verification-notice" role="status">{lang==='ru'?'Подарки Telegram временно скрыты: актуальное владение ещё не подтверждено. Нажми «Обновить», чтобы проверить аккаунт.':'Telegram gifts are temporarily hidden because current ownership has not been confirmed. Tap Refresh to verify your account.'}</div>{/if}{#if verifiedAssetsLoading}
          <div class="inventory-empty-state"><span class="state-icon">◌</span><strong>{lang==='ru'?'Проверяем инвентарь…':'Checking inventory…'}</strong></div>
        {:else if visibleVerifiedAssets.length}
@@ -2149,7 +2169,7 @@
         <div class="gram-profile-mark"><GramToken size={34} class="gram-token-icon" /></div><div class="gram-profile-copy"><div class="eyebrow">HASSLE BALANCE</div><h2>GRAM</h2><strong class="gram-balance-primary">{gramBalanceLoading?'…':gramBalance+' GRAM'}</strong>{#if !gramBalanceLoading}<span class="gram-balance-usd">{gramUsdPrice?'≈ $'+(Number(gramBalance)*gramUsdPrice).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):(lang==='ru'?'USD-оценка недоступна':'USD estimate unavailable')}</span>{/if}<div class="gram-profile-actions"><button type="button" onclick={()=>gramAction='deposit'}>{lang==='ru'?'＋ Пополнить':'＋ Deposit'}</button><button type="button" onclick={()=>gramAction='withdraw'}>{lang==='ru'?'↗ Вывести':'↗ Withdraw'}</button></div><small>{lang==='ru'?'Доступный баланс по подтверждённым записям ledger.':'Available balance from confirmed ledger entries.'}</small>{#if Number(gramPendingBalance)>0}<small class="gram-pending-note">{lang==='ru'?'Ожидает выплаты продавцу: ':'Seller proceeds pending payout: '}{gramPendingBalance} GRAM</small>{/if}</div><button class="refresh-button" type="button" onclick={()=>showGramInfo=true}>{lang==='ru'?'Подробнее':'Details'}</button>
       </article>
       <article class="profile-card wallet-card">
-        <div class="wallet-card-icon">◈</div><div class="wallet-card-copy"><div class="eyebrow">WALLET CONNECT · PROOF</div><h2>{lang==='ru'?'GRAM-кошелёк':'GRAM wallet'}</h2><p>{lang==='ru'?'Подтверждённый адрес кошелька, связанный с твоим Telegram-профилем.':'Wallet address cryptographically linked to your Telegram profile.'}</p><TonWalletConnect api={API} authToken={authToken} {lang} multisigApprovalRequest={treasuryApprovalRequest} onMultisigApprovalSent={onTreasuryApprovalSent} multisigProposalRequest={treasuryProposalRequest} onMultisigProposalSent={onTreasuryProposalSent} deliveryRequest={tonDeliveryRequest} paymentRequest={tonPaymentRequest} onPaymentSent={confirmTonPayment} onDeliverySent={async (dealId,boc)=>{tonDeliveryRequest=null;view='offers';try{await request('/api/marketplace/deals/'+encodeURIComponent(dealId)+'/ton-nft-delivery/submitted',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({boc})});notice=lang==='ru'?'Транзакция передачи отправлена. Покупатель должен проверить нового владельца.':'NFT transfer submitted. The buyer must verify the new owner.';}catch{notice=lang==='ru'?'Кошелёк отправил транзакцию. Не повторяй перевод, дождись обновления блокчейна и проверь владельца.':'Wallet submitted the transaction. Do not send it again; wait for the blockchain to update and verify ownership.';}await loadOffersAndDeals();}} onVerified={(address)=>{walletAddress=address;walletConnected=Boolean(address);}} /></div>
+        <div class="wallet-card-icon">◈</div><div class="wallet-card-copy"><div class="eyebrow">WALLET CONNECT · PROOF</div><h2>{lang==='ru'?'GRAM-кошелёк':'GRAM wallet'}</h2><p>{lang==='ru'?'Подтверждённый адрес кошелька, связанный с твоим Telegram-профилем.':'Wallet address cryptographically linked to your Telegram profile.'}</p><TonWalletConnect bind:this={tonWalletProfile} api={API} authToken={authToken} {lang} multisigApprovalRequest={treasuryApprovalRequest} onMultisigApprovalSent={onTreasuryApprovalSent} multisigProposalRequest={treasuryProposalRequest} onMultisigProposalSent={onTreasuryProposalSent} deliveryRequest={tonDeliveryRequest} paymentRequest={tonPaymentRequest} onPaymentSent={confirmTonPayment} onDeliverySent={async (dealId,boc)=>{tonDeliveryRequest=null;view='offers';try{await request('/api/marketplace/deals/'+encodeURIComponent(dealId)+'/ton-nft-delivery/submitted',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({boc})});notice=lang==='ru'?'Транзакция передачи отправлена. Покупатель должен проверить нового владельца.':'NFT transfer submitted. The buyer must verify the new owner.';}catch{notice=lang==='ru'?'Кошелёк отправил транзакцию. Не повторяй перевод, дождись обновления блокчейна и проверь владельца.':'Wallet submitted the transaction. Do not send it again; wait for the blockchain to update and verify ownership.';}await loadOffersAndDeals();}} onVerified={(address)=>{walletAddress=address;walletConnected=Boolean(address);}} /></div>
       </article>
       <article class="profile-card profile-inventory-card">
         <div class="profile-inventory-heading"><div><div class="eyebrow">YOUR COLLECTION</div><h2>{lang==='ru'?'Подарки и инвентарь':'Gifts & inventory'}</h2><small>{visibleVerifiedAssets.length} {lang==='ru'?'подтверждённых активов':'verified assets'}</small></div><button class="refresh-button" type="button" onclick={refreshOwnershipInventory} disabled={verifiedAssetsLoading || telegramGiftImportBusy || businessGiftImportBusy || tonNftImportBusy}>↻</button></div>
