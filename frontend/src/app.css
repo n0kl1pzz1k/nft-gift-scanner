@@ -1577,3 +1577,9 @@ button:disabled{cursor:not-allowed!important;filter:saturate(.55)!important;opac
 .legal-consent-panel>small{display:block;margin-top:12px;color:#8091aa;font-size:10px;line-height:1.5}
 @media(max-width:480px){.legal-consent-gate{align-items:flex-start;padding:12px}.legal-consent-panel{margin:auto 0;padding:19px;border-radius:18px}.legal-consent-panel h2{font-size:21px}.legal-consent-docs{grid-template-columns:1fr;gap:0}.legal-consent-docs button{padding:7px 2px}}
 @media(prefers-reduced-motion:reduce){.legal-consent-gate{backdrop-filter:none;-webkit-backdrop-filter:none}}
+
+
+/* Clear GRAM-first balance hierarchy and deposit threshold note */
+.gram-profile-copy .gram-balance-primary{display:block;color:#f5f8ff!important;font-size:clamp(25px,5.5vw,32px)!important;font-weight:850;line-height:1.05;font-variant-numeric:tabular-nums;letter-spacing:-.045em}
+.gram-profile-copy .gram-balance-usd{color:#9cb6cc;font-size:12px;font-weight:650;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+.gram-deposit-minimum{display:block;margin:7px 0 2px;color:#9ba9bd;font-size:10px;line-height:1.5}
