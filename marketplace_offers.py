@@ -2439,6 +2439,7 @@ def create_marketplace_offers_router(
                 or locked_reservation["actions_payload_hash"] != payout_reservation["actions_payload_hash"]
                 or int(locked_reservation["expiration_date"]) != reservation_expiry
                 or int(locked_reservation["amount_nano"]) != reserved_nano
+                or int(locked_reservation["created_at"]) != reservation_created
                 or str(locked_reservation["seller_wallet"]) != str(payout_reservation["seller_wallet"])
                 or str(locked_reservation["treasury"]) != str(payout_reservation["treasury"])
                 or str(locked_reservation["created_by"]) != str(payout_reservation["created_by"])
