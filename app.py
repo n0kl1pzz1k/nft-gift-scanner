@@ -242,6 +242,11 @@ class TelegramAuthRequest(BaseModel):
     init_data: str = Field(min_length=1, max_length=8192)
 
 
+class LegalConsentRequest(BaseModel):
+    version: str = Field(min_length=1, max_length=64)
+    accepted: bool
+
+
 class TonProofDomain(BaseModel):
     lengthBytes: int = Field(ge=1, le=128)
     value: str = Field(min_length=1, max_length=128)
@@ -340,13 +345,27 @@ def _verify_telegram_init_data(init_data: str) -> dict:
         raise HTTPException(status_code=401, detail="Telegram authentication failed; reopen the Mini App")
 
 
-def _authenticate_telegram_credential(credential: str) -> dict:
+LEGAL_CONSENT_VERSION = os.getenv("HASSLE_LEGAL_CONSENT_VERSION", "2026-11-30-v1").strip()
+
+
+def _authenticate_telegram_credential(
+    credential: str, *, require_legal_consent: bool = True
+) -> dict:
     """Resolve only an opaque server-issued session; raw initData is never an API credential."""
     if not credential or not credential.startswith("grs_"):
         raise HTTPException(status_code=401, detail="A server-issued Telegram session is required")
     user = get_telegram_session_user(credential)
     if user is None:
         raise HTTPException(status_code=401, detail="Telegram session expired; reopen the Mini App")
+    if require_legal_consent and marketplace.get_legal_consent(str(user["id"]), LEGAL_CONSENT_VERSION) is None:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "LEGAL_CONSENT_REQUIRED",
+                "version": LEGAL_CONSENT_VERSION,
+                "message": "Please review and accept the current HASSLE NFT legal documents.",
+            },
+        )
     return user
 
 
@@ -698,9 +717,50 @@ async def _run_gram_deposit_indexer():
         await asyncio.sleep(15)
 
 
+@app.get("/api/legal/consent")
+async def legal_consent_status(x_telegram_init_data: str | None = Header(default=None)):
+    user = _authenticate_telegram_credential(
+        x_telegram_init_data or "", require_legal_consent=False
+    )
+    record = marketplace.get_legal_consent(str(user["id"]), LEGAL_CONSENT_VERSION)
+    return {
+        "required_version": LEGAL_CONSENT_VERSION,
+        "accepted": record is not None,
+        "accepted_at": record["accepted_at"] if record else None,
+    }
+
+
+@app.post("/api/legal/consent")
+async def legal_consent_accept(
+    payload: LegalConsentRequest,
+    x_telegram_init_data: str | None = Header(default=None),
+):
+    user = _authenticate_telegram_credential(
+        x_telegram_init_data or "", require_legal_consent=False
+    )
+    if payload.version != LEGAL_CONSENT_VERSION:
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "code": "LEGAL_VERSION_OUTDATED",
+                "required_version": LEGAL_CONSENT_VERSION,
+            },
+        )
+    if payload.accepted is not True:
+        raise HTTPException(status_code=400, detail="Explicit acceptance is required")
+    _enforce_user_rate_limit(str(user["id"]), "legal_consent_accept", 10, 3600)
+    try:
+        record = marketplace.accept_legal_consent(
+            str(user["id"]), payload.version, payload.accepted
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"accepted": True, **record}
+
+
 @app.get("/api/auth/me")
 async def telegram_me(x_telegram_init_data: str | None = Header(default=None)):
-    user = _authenticate_telegram_credential(x_telegram_init_data or "")
+    user = _authenticate_telegram_credential(x_telegram_init_data or "", require_legal_consent=False)
     return {
         "authenticated": True,
         "is_admin": str(user["id"]) in _admin_ids(),
