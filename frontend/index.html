@@ -26,12 +26,12 @@
       #boot-fallback small { color: #9aa7bd; font-size: 12px; font-weight: 400; }
       #boot-fallback .boot-mark {
         width: 48px; height: 48px; margin: 0 auto 8px; display: grid; place-items: center;
-        border-radius: 15px; background: linear-gradient(135deg,#9b6cff,#36c7d2);
+        border-radius: 15px; background: linear-gradient(135deg,#30a1f5,#69d8ed);
         color: #fff; font-size: 25px; font-weight: 900;
       }
       #boot-fallback .boot-spinner {
         width: 22px; height: 22px; margin: 6px auto 0; border: 2px solid #ffffff25;
-        border-top-color: #a98aff; border-radius: 50%; animation: boot-spin .8s linear infinite;
+        border-top-color: #69d8ed; border-radius: 50%; animation: boot-spin .8s linear infinite;
       }
       @keyframes boot-spin { to { transform: rotate(360deg); } }
     </style>
@@ -59,7 +59,7 @@
         window.__HASSLE_NFT_SHOW_BOOT_ERROR__ = function (message) {
           var target = document.getElementById('app');
           if (!target || target.dataset.bootState === 'ready') return;
-          target.innerHTML = '<main id="boot-fallback" role="alert"><span class="boot-mark">H</span><strong>Не удалось открыть HASSLE NFT</strong><span>Интерфейс не запустился.</span><small></small><button type="button" style="margin:12px auto 0;padding:12px 18px;border:1px solid #9b7bff66;border-radius:10px;background:#9b7bff22;color:#fff" onclick="location.reload()">Повторить запуск</button></main>';
+          target.innerHTML = '<main id="boot-fallback" role="alert"><span class="boot-mark">H</span><strong>Не удалось открыть HASSLE NFT</strong><span>Интерфейс не запустился.</span><small></small><button type="button" style="margin:12px auto 0;padding:12px 18px;border:1px solid #69b8e966;border-radius:10px;background:#30a1f522;color:#fff" onclick="location.reload()">Повторить запуск</button></main>';
           var detail = target.querySelector('small');
           if (detail) detail.textContent = String(message || 'Unknown startup error').slice(0, 180);
           target.dataset.bootState = 'error';
