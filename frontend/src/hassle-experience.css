@@ -265,3 +265,65 @@ button:not(:disabled):active{transform:translateY(1px)!important}
 .asset-buy-now{width:100%;min-height:48px;margin-top:8px;border:1px solid rgba(115,158,255,.55);border-radius:13px;background:linear-gradient(110deg,#3b66dc,#5d7cf0);color:#fff;font-size:13px;font-weight:850;letter-spacing:.01em;box-shadow:0 10px 24px rgba(48,91,201,.22);transition:transform .16s,opacity .16s,box-shadow .16s}
 .asset-buy-now:not(:disabled):active{transform:translateY(1px);box-shadow:0 5px 14px rgba(48,91,201,.2)}
 .asset-buy-now:disabled{opacity:.55;cursor:not-allowed}
+
+
+/* HASSLE visual QA fix: clean mark rendering and one neutral heading system. */
+/* The source mark has a dark canvas; screen blending removes the rectangular
+   canvas while retaining the metallic emblem and its natural proportions. */
+.state-brand-art {
+  display: block !important;
+  width: 132px !important;
+  height: 150px !important;
+  margin: 0 auto 14px !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  mix-blend-mode: screen !important;
+  filter: drop-shadow(0 12px 24px rgba(0,0,0,.38)) !important;
+  opacity: 1 !important;
+}
+
+/* Page titles must not inherit the old violet/blue metallic gradient. */
+.page-heading h1,
+.market-heading-row h2,
+.section-title h2,
+.hero h1,
+.profile-heading h1,
+.market-activity-header h1 {
+  color: #f1f5fa !important;
+  background: none !important;
+  background-image: none !important;
+  -webkit-background-clip: initial !important;
+  background-clip: initial !important;
+  -webkit-text-fill-color: #f1f5fa !important;
+  text-shadow: none !important;
+  filter: none !important;
+  animation: none !important;
+  font-weight: 780 !important;
+  letter-spacing: -.045em !important;
+}
+
+/* Keep the eyebrow and title hierarchy consistent across Market, Auctions,
+   Activity and Profile without changing the blue HASSLE accent. */
+.page-heading .eyebrow {
+  color: #91a5ba !important;
+}
+.page-heading h1 {
+  line-height: 1.12 !important;
+}
+.auction-intro-card h2 {
+  color: #f1f5fa !important;
+  text-shadow: none !important;
+  background: none !important;
+  -webkit-text-fill-color: #f1f5fa !important;
+}
+
+@media (max-width: 560px) {
+  .state-brand-art {
+    width: 118px !important;
+    height: 136px !important;
+    margin-bottom: 12px !important;
+  }
+}
