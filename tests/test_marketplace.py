@@ -3911,11 +3911,18 @@ class SharedMarketplaceTests(unittest.TestCase):
                 "matched",
             )
 
-        after_invoice_expiry = marketplace_offers.expire_unpaid_marketplace_deals(
-            now=created_at + 902, ttl_seconds=300,
-        )
-        self.assertEqual(after_invoice_expiry["expired_deals"], 1)
-        self.assertEqual(after_invoice_expiry["reservations_released"], 1)
+        # A payment mined before invoice expiry may need time for provider
+        # indexing and the buyer's confirmation request to reach the backend.
+        with patch.dict(os.environ, {"HASSLE_PAYMENT_CONFIRMATION_GRACE_SECONDS": "900"}):
+            inside_confirmation_grace = marketplace_offers.expire_unpaid_marketplace_deals(
+                now=created_at + 902, ttl_seconds=300,
+            )
+            self.assertEqual(inside_confirmation_grace["expired_deals"], 0)
+            after_confirmation_grace = marketplace_offers.expire_unpaid_marketplace_deals(
+                now=created_at + 1802, ttl_seconds=300,
+            )
+        self.assertEqual(after_confirmation_grace["expired_deals"], 1)
+        self.assertEqual(after_confirmation_grace["reservations_released"], 1)
 
     def test_unpaid_timeout_never_releases_a_deal_with_confirmed_payment(self):
         seller_headers = {"X-Telegram-Init-Data": "user-a"}
