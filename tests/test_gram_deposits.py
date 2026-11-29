@@ -88,6 +88,24 @@ def test_tonapi_transaction_requires_successful_incoming_message():
     conn.close()
 
 
+def test_tonapi_current_message_content_decoded_shape_extracts_comment():
+    conn = _connection()
+    intent = _intent(conn)
+    tx = _transaction(intent)
+    tx["in_msg"].pop("decoded_body")
+    tx["in_msg"]["message_content"] = {
+        "body": "te6cckEBAQEAAgAAAEysuc0=",
+        "decoded": {"text": intent["memo"]},
+    }
+    event = extract_incoming_transaction(tx)
+    assert event is not None
+    assert event["memo"] == intent["memo"]
+    result = confirm_gram_deposit(conn, network="mainnet", transaction=tx, now=1200)
+    assert result is not None
+    assert result["deposit_id"] == intent["id"]
+    conn.close()
+
+
 def test_confirmed_chain_transfer_credits_ledger_exactly_once():
     conn = _connection()
     intent = _intent(conn)
