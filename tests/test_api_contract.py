@@ -120,6 +120,13 @@ class ApiContractTests(unittest.TestCase):
             with self.subTest(table=table):
                 self.assertTrue(columns.issubset(_READINESS_COLUMNS[table]))
 
+    def test_active_gram_deposit_route_precedes_dynamic_deposit_id_route(self):
+        paths = [getattr(route, "path", "") for route in app.routes]
+        self.assertLess(
+            paths.index("/api/payments/gram/deposits/active"),
+            paths.index("/api/payments/gram/deposits/{deposit_id}"),
+        )
+
     def test_liveness_and_readiness_routes_are_registered_separately(self):
         paths = set(app.openapi()["paths"])
         self.assertIn("/health", paths)

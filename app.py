@@ -481,29 +481,6 @@ async def create_gram_deposit(
         raise HTTPException(status_code=503, detail="Could not create GRAM deposit request") from exc
 
 
-@app.get("/api/payments/gram/deposits/{deposit_id}")
-async def get_gram_deposit(
-    deposit_id: str,
-    x_telegram_init_data: str | None = Header(default=None),
-):
-    user = _authenticate_telegram_credential(x_telegram_init_data or "")
-    with marketplace._db() as connection:
-        row = connection.execute(
-            """SELECT id,status,amount_nano,network,created_at,expires_at,
-                      confirmed_at,chain_tx_hash
-               FROM gram_deposit_intents WHERE id=? AND user_id=?""",
-            (deposit_id, str(user["id"])),
-        ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="GRAM deposit not found")
-    return {
-        "id": row["id"], "status": row["status"], "currency": "GRAM",
-        "amount_nano": str(row["amount_nano"]), "network": row["network"],
-        "created_at": row["created_at"], "expires_at": row["expires_at"],
-        "confirmed_at": row["confirmed_at"], "transaction_hash": row["chain_tx_hash"],
-    }
-
-
 @app.get("/api/payments/gram/deposits/active")
 async def get_active_gram_deposit(x_telegram_init_data: str | None = Header(default=None)):
     user = _authenticate_telegram_credential(x_telegram_init_data or "")
@@ -533,6 +510,29 @@ async def get_active_gram_deposit(x_telegram_init_data: str | None = Header(defa
                 }],
             },
         }
+    }
+
+
+@app.get("/api/payments/gram/deposits/{deposit_id}")
+async def get_gram_deposit(
+    deposit_id: str,
+    x_telegram_init_data: str | None = Header(default=None),
+):
+    user = _authenticate_telegram_credential(x_telegram_init_data or "")
+    with marketplace._db() as connection:
+        row = connection.execute(
+            """SELECT id,status,amount_nano,network,created_at,expires_at,
+                      confirmed_at,chain_tx_hash
+               FROM gram_deposit_intents WHERE id=? AND user_id=?""",
+            (deposit_id, str(user["id"])),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="GRAM deposit not found")
+    return {
+        "id": row["id"], "status": row["status"], "currency": "GRAM",
+        "amount_nano": str(row["amount_nano"]), "network": row["network"],
+        "created_at": row["created_at"], "expires_at": row["expires_at"],
+        "confirmed_at": row["confirmed_at"], "transaction_hash": row["chain_tx_hash"],
     }
 
 
