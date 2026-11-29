@@ -5,6 +5,7 @@
   import GramToken from './lib/GramToken.svelte';
   import BottomNav from './lib/BottomNav.svelte';
   import TonWalletConnect from './lib/TonWalletConnect.svelte';
+  import { checkDepositAmount, buildDepositTransaction } from './lib/gramDeposit';
   import HassleSplash from './lib/HassleSplash.svelte';
   import LegalCenter from './lib/LegalCenter.svelte';
 
@@ -64,9 +65,12 @@
   let gramBalanceLoading = $state(false);
   let gramUsdPrice = $state<number | null>(null);
   let gramDepositMinimumUsd = $state(0.001);
-  let gramDepositAmount = $state('1');
+  let gramDepositAmount = $state('');
+  let tonWallet = $state<{ requestDeposit: (tx: any) => Promise<'sent'|'rejected'|'wrong_network'|'not_ready'>; startConnect: () => Promise<void> } | null>(null);
+  let gramDepositError = $state('');
+  let gramDepositDone = $state(false);
+  let gramDepositKey: { amount: string; key: string } | null = null;
   let gramDepositBusy = $state(false);
-  let gramDepositRequest = $state<{id:string;transaction:{validUntil:number;network:string;messages:Array<{address:string;amount:string;payload?:string}>}} | null>(null);
   let gramDepositNotice = $state('');
   let marketSearch = $state('');
   let marketplaceLoading = $state(true);
@@ -855,55 +859,60 @@
       } catch {
         gramUsdPrice = null;
       }
-      if (!gramDepositRequest) {
-        try {
-          const activeDeposit = await request('/api/payments/gram/deposits/active');
-          if (activeDeposit.deposit?.id && activeDeposit.deposit?.ton_connect) {
-            gramDepositRequest = {
-              id: String(activeDeposit.deposit.id),
-              transaction: activeDeposit.deposit.ton_connect,
-            };
-          }
-        } catch {
-          // Deposit feature gate may be disabled; balance remains readable.
-        }
-      }
     } catch (error) {
       notice = error instanceof Error ? error.message : String(error);
     } finally { gramBalanceLoading = false; }
   }
   async function createGramDeposit() {
-    if (!signedIn || !authToken || !walletConnected || gramDepositBusy) {
-      notice = lang === 'ru' ? 'Сначала войди через Telegram и подключи подтверждённый GRAM-кошелёк.' : 'Sign in with Telegram and connect your verified GRAM wallet first.';
+    if (gramDepositBusy) return;
+    gramDepositError = '';
+    gramDepositDone = false;
+    const ru = lang === 'ru';
+    const check = checkDepositAmount(gramDepositAmount, gramUsdPrice, gramDepositMinimumUsd);
+    if (!check.ok) {
+      gramDepositError = check.reason === 'invalid'
+        ? (ru ? 'Введите сумму больше 0' : 'Enter an amount above 0')
+        : (ru ? 'Сумма меньше минимальной' : 'Amount is below the minimum');
       return;
     }
-    if (!/^(?:\d+)(?:\.\d{1,9})?$/.test(gramDepositAmount) || Number(gramDepositAmount) <= 0) {
-      notice = lang === 'ru' ? 'Укажи корректную сумму GRAM.' : 'Enter a valid GRAM amount.';
+    if (!signedIn || !authToken || !tonWallet) {
+      gramDepositError = ru ? 'Войдите через Telegram' : 'Sign in with Telegram';
       return;
     }
-    if (gramUsdPrice && Number(gramDepositAmount) * gramUsdPrice < gramDepositMinimumUsd) {
-      notice = lang === 'ru'
-        ? 'Сумма ниже минимального пополнения $' + gramDepositMinimumUsd + ' по текущему курсу GRAM.'
-        : 'The amount is below the $' + gramDepositMinimumUsd + ' minimum deposit at the current GRAM rate.';
+    if (!walletConnected) {
+      gramDepositError = ru ? 'Подключите кошелёк' : 'Connect your wallet';
+      void tonWallet.startConnect();
       return;
     }
     gramDepositBusy = true;
-    gramDepositNotice = '';
     try {
+      // Same amount retried after a wallet rejection reuses the key (server idempotency).
+      if (!gramDepositKey || gramDepositKey.amount !== check.normalized) gramDepositKey = { amount: check.normalized, key: crypto.randomUUID() };
       const data = await request('/api/payments/gram/deposits', undefined, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ amount_gram: gramDepositAmount, idempotency_key: crypto.randomUUID() }),
+        body: JSON.stringify({ amount_gram: check.normalized, idempotency_key: gramDepositKey.key }),
       });
-      if (!data.id || !data.ton_connect?.messages?.length) throw new Error('Сервер не подготовил GRAM-депозит.');
-      gramDepositRequest = { id: String(data.id), transaction: data.ton_connect };
-      gramAction = null;
-      notice = lang === 'ru'
-        ? 'Заявка создана. Проверь адрес и сумму в подключённом кошельке, затем подтверди перевод.'
-        : 'Deposit request created. Check the destination and amount in your connected wallet, then approve the transfer.';
-      haptic('success');
+      let transaction;
+      try { transaction = buildDepositTransaction(data, check.nano); }
+      catch { gramDepositKey = null; throw new Error(ru ? 'Не удалось подготовить платёж. Попробуйте ещё раз' : 'Could not prepare the payment. Try again'); }
+      const result = await tonWallet.requestDeposit(transaction);
+      if (result === 'sent') {
+        gramDepositKey = null;
+        gramDepositDone = true;
+        gramDepositNotice = ru ? 'Ожидаем подтверждение сети' : 'Waiting for network confirmation';
+        void pollGramDeposit(String(data.id));
+        haptic('success');
+      } else {
+        gramDepositError = result === 'wrong_network'
+          ? (ru ? 'Сеть кошелька не подходит' : 'Wallet network mismatch')
+          : result === 'not_ready'
+            ? (ru ? 'Подключите кошелёк' : 'Connect your wallet')
+            : (ru ? 'Платёж отменён' : 'Payment cancelled');
+        haptic('error');
+      }
     } catch (error) {
-      notice = error instanceof Error ? error.message : String(error);
+      gramDepositError = error instanceof Error ? error.message : String(error);
       haptic('error');
     } finally {
       gramDepositBusy = false;
@@ -916,16 +925,15 @@
       try {
         const data = await request('/api/payments/gram/deposits/' + encodeURIComponent(depositId));
         if (data.status === 'confirmed') {
-          if (gramDepositRequest?.id === depositId) gramDepositRequest = null;
           gramDepositNotice = lang === 'ru' ? 'Пополнение GRAM подтверждено блокчейном.' : 'GRAM deposit confirmed on-chain.';
+          gramAction = null; gramDepositAmount = ''; gramDepositDone = false;
           notice = gramDepositNotice;
           haptic('success');
           await loadGramBalance();
           return;
         }
         if (data.status === 'expired') {
-          if (gramDepositRequest?.id === depositId) gramDepositRequest = null;
-          notice = lang === 'ru' ? 'Срок заявки истёк. Если перевод уже отправлен, дождись сверки сети.' : 'Deposit request expired. If the transfer was already sent, allow time for chain reconciliation.';
+          notice = lang === 'ru' ? 'Срок платежа истёк. Если перевод уже отправлен, дождись сверки сети.' : 'Deposit expired. If the transfer was already sent, allow time for chain reconciliation.';
           return;
         }
       } catch {
@@ -935,12 +943,6 @@
     notice = lang === 'ru'
       ? 'Перевод отправлен. Ожидаем подтверждение сети, баланс обновится автоматически.'
       : 'Transfer submitted. Waiting for network confirmation; your balance will update automatically.';
-  }
-
-  async function onGramDepositSent(depositId: string) {
-    gramDepositNotice = lang === 'ru' ? 'Перевод отправлен. Проверяем подтверждение сети…' : 'Transfer submitted. Waiting for network confirmation…';
-    notice = gramDepositNotice;
-    void pollGramDeposit(depositId);
   }
 
   async function loadSellerProfile() {
@@ -2073,7 +2075,7 @@
           {/if}
           <button class="refresh-button" type="button" onclick={loadTelegramBusinessStatus}>{lang==='ru'?'Проверить подключение':'Check connection'} ↻</button>
         </div>
-        <TonWalletConnect api={API} authToken={authToken} {lang} deliveryRequest={tonDeliveryRequest} paymentRequest={tonPaymentRequest} depositRequest={gramDepositRequest} onDepositSent={onGramDepositSent} onPaymentSent={confirmTonPayment} onDeliverySent={async (dealId,boc)=>{tonDeliveryRequest=null;view='offers';try{await request('/api/marketplace/deals/'+encodeURIComponent(dealId)+'/ton-nft-delivery/submitted',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({boc})});notice=lang==='ru'?'Транзакция передачи отправлена. Покупатель должен проверить нового владельца.':'NFT transfer submitted. The buyer must verify the new owner.';}catch{notice=lang==='ru'?'Кошелёк отправил транзакцию. Не повторяй перевод, дождись обновления блокчейна и проверь владельца.':'Wallet submitted the transaction. Do not send it again; wait for the blockchain to update and verify ownership.';}await loadOffersAndDeals();}} onVerified={(address)=>{walletAddress=address;walletConnected=Boolean(address);}} />{#if walletConnected}<button class="ton-wallet-button inventory-import-button" type="button" onclick={importTonWalletAssets} disabled={tonNftImportBusy}>{tonNftImportBusy?(lang==='ru'?'Проверяем NFT…':'Verifying wallet NFTs…'):(lang==='ru'?'↓ Загрузить NFT из кошелька':'↓ Import NFTs')}</button>{/if}{#if tonNftImportMessage}<p class="ton-wallet-message">{tonNftImportMessage}</p>{/if}</div></div>
+        <TonWalletConnect bind:this={tonWallet} api={API} authToken={authToken} {lang} deliveryRequest={tonDeliveryRequest} paymentRequest={tonPaymentRequest} onPaymentSent={confirmTonPayment} onDeliverySent={async (dealId,boc)=>{tonDeliveryRequest=null;view='offers';try{await request('/api/marketplace/deals/'+encodeURIComponent(dealId)+'/ton-nft-delivery/submitted',undefined,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({boc})});notice=lang==='ru'?'Транзакция передачи отправлена. Покупатель должен проверить нового владельца.':'NFT transfer submitted. The buyer must verify the new owner.';}catch{notice=lang==='ru'?'Кошелёк отправил транзакцию. Не повторяй перевод, дождись обновления блокчейна и проверь владельца.':'Wallet submitted the transaction. Do not send it again; wait for the blockchain to update and verify ownership.';}await loadOffersAndDeals();}} onVerified={(address)=>{walletAddress=address;walletConnected=Boolean(address);}} />{#if walletConnected}<button class="ton-wallet-button inventory-import-button" type="button" onclick={importTonWalletAssets} disabled={tonNftImportBusy}>{tonNftImportBusy?(lang==='ru'?'Проверяем NFT…':'Verifying wallet NFTs…'):(lang==='ru'?'↓ Загрузить NFT из кошелька':'↓ Import NFTs')}</button>{/if}{#if tonNftImportMessage}<p class="ton-wallet-message">{tonNftImportMessage}</p>{/if}</div></div>
        {#if verifiedAssets.some(asset=>asset.source==='telegram_gift') && !telegramOwnershipSnapshotComplete}<div class="ownership-verification-notice" role="status">{lang==='ru'?'Подарки Telegram временно скрыты: актуальное владение ещё не подтверждено. Нажми «Обновить», чтобы проверить аккаунт.':'Telegram gifts are temporarily hidden because current ownership has not been confirmed. Tap Refresh to verify your account.'}</div>{/if}{#if verifiedAssetsLoading}
          <div class="inventory-empty-state"><span class="state-icon">◌</span><strong>{lang==='ru'?'Проверяем инвентарь…':'Checking inventory…'}</strong></div>
        {:else if visibleVerifiedAssets.length}
@@ -2649,7 +2651,7 @@
 
 <BottomNav lang={lang} active={view==='favorites'?'orders':view==='seller'?'profile':view==='create'?'profile':view as 'orders'|'auctions'|'offers'|'profile'} onNavigate={(target)=>{if(target==='profile'){openProfile();return;}haptic();view=target;notice='';}} />
 
-{#if showGramInfo}<div class="hassle-sheet-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget)showGramInfo=false;}}><div class="hassle-info-sheet" role="dialog" aria-modal="true" aria-labelledby="gram-info-title"><button class="sheet-close" type="button" onclick={()=>showGramInfo=false} aria-label={lang==='ru'?'Закрыть':'Close'}>×</button><div class="gram-sheet-icon"><GramToken size={34} class="gram-token-icon" /></div><span class="eyebrow">HASSLE INTERNAL CURRENCY</span><h2 id="gram-info-title">GRAM</h2><p>{lang==='ru'?'Серверный ledger уже учитывает подтверждённые операции. Автоматическое пополнение GRAM и вывод средств пока не подключены, поэтому доступный баланс не пополняется переводами из кошелька.':'The server ledger records confirmed operations. Automatic GRAM deposits and withdrawals are not connected yet, so wallet transfers do not increase the available balance.'}</p><div class="gram-sheet-note"><span>●</span>{lang==='ru'?'Пополнение станет доступно после подключения и проверки автоматического мониторинга депозитов.':'Deposits will become available after the automatic deposit monitor is integrated and verified.'}</div><div class="gram-action-row"><button type="button" onclick={()=>{showGramInfo=false;gramAction='deposit';}}>{lang==='ru'?'Пополнить':'Deposit'}</button><button type="button" onclick={()=>{showGramInfo=false;gramAction='withdraw';}}>{lang==='ru'?'Вывести':'Withdraw'}</button></div><button class="sheet-primary" type="button" onclick={()=>{showGramInfo=false;view='profile';void loadSellerProfile();}}>{lang==='ru'?'Открыть профиль':'Open profile'}</button></div></div>{/if}
-{#if gramAction}<div class="hassle-sheet-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget)gramAction=null;}}><div class="hassle-info-sheet gram-action-sheet" role="dialog" aria-modal="true" aria-labelledby="gram-action-title"><button class="sheet-close" type="button" onclick={()=>gramAction=null} aria-label={lang==='ru'?'Закрыть':'Close'}>×</button><div class="gram-sheet-icon"><GramToken size={34} class="gram-token-icon" /></div><span class="eyebrow">GRAM · WALLET</span><h2 id="gram-action-title">{gramAction==='deposit'?(lang==='ru'?'Пополнение GRAM':'Deposit GRAM'):(lang==='ru'?'Вывод GRAM':'Withdraw GRAM')}</h2>{#if gramAction==='deposit'}<p>{lang==='ru'?'Создай персональную заявку. После отправки кошелёк покажет точный адрес, сумму и комментарий. Баланс пополнится только после проверки транзакции сервером.':'Create a personal request. Your wallet will show the exact destination, amount and comment. Funds are credited only after server-side transaction verification.'}</p><label class="gram-deposit-label" for="gram-deposit-amount">{lang==='ru'?'Сумма':'Amount'} · GRAM</label><input id="gram-deposit-amount" class="gram-deposit-input" inputmode="decimal" autocomplete="off" bind:value={gramDepositAmount} placeholder="1.0" /><small class="gram-deposit-minimum">{lang==='ru'?'Минимум: $':'Minimum: $'}{gramDepositMinimumUsd}{gramUsdPrice?' ≈ '+(gramDepositMinimumUsd/gramUsdPrice).toLocaleString('en-US',{maximumFractionDigits:6})+' GRAM':''}</small><button class="sheet-primary" type="button" onclick={createGramDeposit} disabled={gramDepositBusy || !signedIn || !walletConnected}>{gramDepositBusy?'…':(lang==='ru'?'Создать заявку и открыть кошелёк':'Create request')}</button>{#if !walletConnected}<small>{lang==='ru'?'Сначала подключи и подтверди GRAM-кошелёк в профиле.':'Connect and verify your GRAM wallet in the profile first.'}</small>{/if}{:else}<p>{lang==='ru'?'Автоматический вывод пока закрыт. Средства не списываются, пока не готова проверенная схема мультиподписи и подтверждения транзакций.':'Withdrawals remain disabled until the multisig signing and transaction confirmation flow is verified.'}</p><div class="gram-sheet-note"><span>●</span>{lang==='ru'?'Никакие средства сейчас не списываются.':'No funds are being debited.'}</div><button class="sheet-primary" type="button" onclick={()=>gramAction=null}>{lang==='ru'?'Понятно':'Got it'}</button>{/if}</div></div>{/if}
+{#if showGramInfo}<div class="hassle-sheet-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget)showGramInfo=false;}}><div class="hassle-info-sheet" role="dialog" aria-modal="true" aria-labelledby="gram-info-title"><button class="sheet-close" type="button" onclick={()=>showGramInfo=false} aria-label={lang==='ru'?'Закрыть':'Close'}>×</button><div class="gram-sheet-icon"><GramToken size={34} class="gram-token-icon" /></div><span class="eyebrow">HASSLE INTERNAL CURRENCY</span><h2 id="gram-info-title">GRAM</h2><p>{lang==='ru'?'Серверный ledger уже учитывает подтверждённые операции. Баланс пополняется только после подтверждения перевода сервером.':'The server ledger records confirmed operations. The balance is credited only after the server confirms the transfer.'}</p><div class="gram-sheet-note"><span>●</span>{lang==='ru'?'Вывод пока недоступен.':'Withdrawals are not available yet.'}</div><div class="gram-action-row"><button type="button" onclick={()=>{showGramInfo=false;gramAction='deposit';}}>{lang==='ru'?'Пополнить':'Deposit'}</button><button type="button" onclick={()=>{showGramInfo=false;gramAction='withdraw';}}>{lang==='ru'?'Вывести':'Withdraw'}</button></div><button class="sheet-primary" type="button" onclick={()=>{showGramInfo=false;view='profile';void loadSellerProfile();}}>{lang==='ru'?'Открыть профиль':'Open profile'}</button></div></div>{/if}
+{#if gramAction}<div class="hassle-sheet-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget)gramAction=null;}}><div class="hassle-info-sheet gram-action-sheet" role="dialog" aria-modal="true" aria-labelledby="gram-action-title"><button class="sheet-close" type="button" onclick={()=>gramAction=null} aria-label={lang==='ru'?'Закрыть':'Close'}>×</button><div class="gram-sheet-icon"><GramToken size={34} class="gram-token-icon" /></div><h2 id="gram-action-title">{gramAction==='deposit'?(lang==='ru'?'Пополнение GRAM':'Deposit GRAM'):(lang==='ru'?'Вывод GRAM':'Withdraw GRAM')}</h2>{#if gramAction==='deposit'}<input id="gram-deposit-amount" class="gram-deposit-input" type="text" inputmode="decimal" autocomplete="off" aria-label={lang==='ru'?'Сумма в GRAM':'Amount in GRAM'} bind:value={gramDepositAmount} oninput={()=>{gramDepositError='';gramDepositDone=false;}} placeholder={lang==='ru'?'Сумма в GRAM':'Amount in GRAM'} />{#if gramDepositError}<small class="gram-deposit-error" role="alert">{gramDepositError}</small>{/if}{#if gramDepositDone}<small class="gram-deposit-status" role="status">{gramDepositNotice}</small>{/if}<button class="sheet-primary" type="button" onclick={createGramDeposit} disabled={gramDepositBusy}>{gramDepositBusy?'…':(lang==='ru'?'Пополнить':'Deposit')}</button>{:else}<p>{lang==='ru'?'Автоматический вывод пока закрыт. Средства не списываются, пока не готова проверенная схема мультиподписи и подтверждения транзакций.':'Withdrawals remain disabled until the multisig signing and transaction confirmation flow is verified.'}</p><div class="gram-sheet-note"><span>●</span>{lang==='ru'?'Никакие средства сейчас не списываются.':'No funds are being debited.'}</div><button class="sheet-primary" type="button" onclick={()=>gramAction=null}>{lang==='ru'?'Понятно':'Got it'}</button>{/if}</div></div>{/if}
 {#if showAboutModal}<div class="hassle-sheet-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget)showAboutModal=false;}}><div class="hassle-info-sheet" role="dialog" aria-modal="true" aria-labelledby="about-hassle-title"><button class="sheet-close" type="button" onclick={()=>showAboutModal=false} aria-label={lang==='ru'?'Закрыть':'Close'}>×</button><div class="gram-sheet-icon">H</div><span class="eyebrow">TELEGRAM NFT MARKETPLACE</span><h2 id="about-hassle-title">HASSLE NFT</h2><p>{lang==='ru'?'Независимый маркетплейс Telegram NFT-подарков, коллекционных имён и номеров. Платформа показывает только подтверждённые активы и не подменяет реальные балансы демонстрационными цифрами.':'An independent marketplace for Telegram NFT gifts, collectible usernames and numbers. The platform displays verified assets and never substitutes real balances with demo values.'}</p><button class="sheet-primary" type="button" onclick={()=>showAboutModal=false}>{lang==='ru'?'Закрыть':'Close'}</button></div></div>{/if}
 {#if showSplash}<div out:fade={{duration:420}}><HassleSplash lang={lang}/></div>{/if}

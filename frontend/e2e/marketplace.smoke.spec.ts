@@ -252,3 +252,24 @@ test('profile revalidates Telegram ownership and hides a gift no longer in the a
   await expect(page.locator('.profile-inventory-list')).toHaveCount(0);
   await expect(page.locator('.profile-inventory-card')).not.toContainText('Jolly Chimp #93222');
 });
+
+test('GRAM top-up sheet is minimal and validates the amount', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubTelegramAndApi(page, true);
+  await page.route('**/api/legal/consent', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ required_version: 'v1', accepted: true }) }));
+  await page.goto('/');
+  await expect(page.locator('.market-app')).toHaveAttribute('data-auth-state', 'authenticated', { timeout: 15000 });
+  await page.locator('.mobile-nav button[data-nav-id="profile"]').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0 });
+  await page.locator('.gram-profile-actions button').first().click();
+  const sheet = page.locator('.gram-action-sheet');
+  await expect(sheet.locator('h2')).toHaveText('Пополнение GRAM');
+  await expect(sheet.locator('input')).toHaveAttribute('placeholder', 'Сумма в GRAM');
+  await expect(sheet.locator('button.sheet-primary')).toHaveText('Пополнить');
+  await expect(sheet.locator('p')).toHaveCount(0);
+  await expect(sheet).not.toContainText(/заявк|request|минимум|minimum/i);
+  await sheet.locator('button.sheet-primary').click();
+  await expect(sheet.locator('[role="alert"]')).toHaveText('Введите сумму больше 0');
+  await sheet.locator('input').fill('abc');
+  await sheet.locator('button.sheet-primary').click();
+  await expect(sheet.locator('[role="alert"]')).toBeVisible();
+});

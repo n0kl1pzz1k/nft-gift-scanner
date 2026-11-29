@@ -238,6 +238,22 @@
     }
   }
 
+  /** Called by the deposit sheet: opens the connected wallet with a prepared transfer. */
+  export async function requestDeposit(transaction: Props['depositRequest'] extends infer R ? (R extends { transaction: infer T } ? T : never) : never): Promise<'sent' | 'rejected' | 'wrong_network' | 'not_ready'> {
+    if (!tonConnect || !tonConnect.wallet || status !== 'verified') return 'not_ready';
+    if (tonConnect.wallet.account.chain !== transaction.network) return 'wrong_network';
+    try {
+      await tonConnect.sendTransaction(transaction);
+      return 'sent';
+    } catch {
+      return 'rejected';
+    }
+  }
+
+  export async function startConnect() {
+    await connectWallet();
+  }
+
   async function sendGramDeposit() {
     if (!tonConnect || !depositRequest || busy || status !== 'verified') return;
     if (tonConnect.wallet?.account.chain !== depositRequest.transaction.network) {
