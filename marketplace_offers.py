@@ -434,6 +434,11 @@ def expire_unpaid_marketplace_deals(
         except ValueError:
             ttl_seconds = 86400
     ttl = max(300, min(int(ttl_seconds), 604800))
+    try:
+        confirmation_grace = int(os.getenv("HASSLE_PAYMENT_CONFIRMATION_GRACE_SECONDS", "900"))
+    except ValueError:
+        confirmation_grace = 900
+    confirmation_grace = max(60, min(confirmation_grace, 3600))
     batch_limit = max(1, min(int(limit), 500))
     expired = 0
     released = 0
@@ -444,13 +449,13 @@ def expire_unpaid_marketplace_deals(
                FROM marketplace_deals d
                WHERE d.status IN ('payment_not_enabled', 'awaiting_payment', 'payment_pending')
                  AND COALESCE(
-                     (SELECT MAX(pi.expires_at) FROM marketplace_payment_intents pi
+                     (SELECT MAX(pi.expires_at) + ? FROM marketplace_payment_intents pi
                       WHERE pi.deal_id = d.id),
                      d.created_at + ?
                  ) <= ?
                ORDER BY d.created_at ASC, d.id ASC
                LIMIT ?""",
-            (ttl, timestamp, batch_limit),
+            (confirmation_grace, ttl, timestamp, batch_limit),
         ).fetchall()
         for candidate in candidates:
             deal_id = str(candidate["id"])
