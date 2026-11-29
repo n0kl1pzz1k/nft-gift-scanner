@@ -123,12 +123,12 @@
 
 
 /* HASSLE NFT redesign: compact, product-led marketplace UI */
-:root{font-family:'DM Sans',Inter,ui-sans-serif,system-ui,sans-serif;color:#f3f5fb;background:#0b0d12}
+:root{font-family:Manrope,Inter,ui-sans-serif,system-ui,sans-serif;color:#f3f5fb;background:#0b0d12}
 html,body{background:#0b0d12}
 body{background:radial-gradient(ellipse at 75% -10%,#26314b66,transparent 38%),#0b0d12}
 .market-app{grid-template-columns:204px minmax(0,1fr);background:#0b0d12}
 .sidebar{padding:22px 13px 16px;background:#0e1118;border-right:1px solid #ffffff12}
-.brand{gap:10px;margin-bottom:34px;font-family:'Space Grotesk',sans-serif;font-size:13px;letter-spacing:.08em}
+.brand{gap:10px;margin-bottom:34px;font-family:Manrope,sans-serif;font-size:13px;letter-spacing:.08em}
 .brand-symbol{width:34px;height:34px;border-radius:11px;font-size:19px;box-shadow:none}
 .brand small{font-size:8px;letter-spacing:.16em}
 .nav-caption,.eyebrow{font-size:9px;letter-spacing:.14em;color:#8b96a8}
@@ -143,7 +143,7 @@ body{background:radial-gradient(ellipse at 75% -10%,#26314b66,transparent 38%),#
 .language,.avatar-button{border-radius:8px;background:#151a24;border-color:#ffffff14;padding:7px 9px;font-size:9px}
 .avatar-button{width:30px;height:30px}
 .page-heading{margin:28px 0 17px}
-.page-heading h1,.section-title h2{font-family:'Space Grotesk','DM Sans',sans-serif;font-size:26px;letter-spacing:-.045em}
+.page-heading h1,.section-title h2{font-family:Manrope,Manrope,sans-serif;font-size:26px;letter-spacing:-.045em}
 .page-heading p{display:none}
 .compact-heading{margin:24px 0 16px}
 .compact-heading h1{font-size:25px;margin:5px 0 0}
@@ -159,7 +159,7 @@ body{background:radial-gradient(ellipse at 75% -10%,#26314b66,transparent 38%),#
 .order-kind{font-size:8px;letter-spacing:.1em;color:#98a3b5}
 .order-main h3{font-size:12px;margin:3px 0}
 .order-main p{font-size:9px;line-height:1.45;color:#8792a4}
-.order-price strong{font-size:12px;font-family:'Space Grotesk',sans-serif}
+.order-price strong{font-size:12px;font-family:Manrope,sans-serif}
 .order-price span{font-size:8px}
 .order-actions{gap:5px}
 .match-button,.cancel-button{padding:6px 8px;border-radius:7px;font-size:8px}
@@ -179,7 +179,7 @@ body{background:radial-gradient(ellipse at 75% -10%,#26314b66,transparent 38%),#
 .profile-card{padding:15px;border-radius:12px;background:#11161f;border-color:#ffffff14}
 .profile-main{gap:12px}
 .profile-avatar{width:42px;height:42px;border-radius:12px}
-.profile-card h2{font-family:'Space Grotesk',sans-serif;font-size:15px;margin:7px 0}
+.profile-card h2{font-family:Manrope,sans-serif;font-size:15px;margin:7px 0}
 .profile-card p{font-size:9px;line-height:1.5}
 .profile-main .publish-button{width:auto;margin:0 0 0 auto}
 .account-stat-grid{gap:6px;margin-top:10px}
@@ -206,11 +206,11 @@ body{background:radial-gradient(ellipse at 75% -10%,#26314b66,transparent 38%),#
 .gift-card-body{padding:10px}
 .gift-card-title{font-size:11px}
 .gift-card-bottom{margin-top:10px}
-.gift-card-bottom strong{font-family:'Space Grotesk',sans-serif;font-size:13px}
+.gift-card-bottom strong{font-family:Manrope,sans-serif;font-size:13px}
 .heart-button{width:28px;height:28px;border-radius:8px}
 .gift-modal{border-radius:15px;background:#11161f;border-color:#ffffff1c}
 .modal-content{padding:18px}
-.modal-content h2{font-family:'Space Grotesk',sans-serif;font-size:20px}
+.modal-content h2{font-family:Manrope,sans-serif;font-size:20px}
 .trait-row{padding:8px 0}
 .order-edit-form{padding:10px;border-radius:9px;background:#0c1119}
 .safety-note{font-size:8px;line-height:1.5}
@@ -509,7 +509,7 @@ html[data-telegram-color-scheme="light"] .offer-asset-preview{background:#f2f7fc
 html[data-telegram-color-scheme="light"] .offer-asset-preview strong{color:#17202b}
 
 .price-filter{display:flex;align-items:center;gap:5px;min-width:0;padding:0 9px;border:1px solid rgba(131,157,190,.19);border-radius:11px;background:rgba(255,255,255,.035);color:#8294aa;font-size:9px}
-.price-filter input{width:54px;min-width:0;padding:10px 0;border:0;outline:0;background:transparent;color:#edf5ff;font:600 11px 'Space Grotesk',sans-serif}
+.price-filter input{width:54px;min-width:0;padding:10px 0;border:0;outline:0;background:transparent;color:#edf5ff;font:600 11px Manrope,sans-serif}
 .price-filter input:disabled{opacity:.35}
 .price-filter input::placeholder{color:#687b91}
 html[data-telegram-color-scheme="light"] .price-filter{background:#fff;border-color:#dce4ee;color:#68798d}
@@ -525,7 +525,7 @@ html[data-telegram-color-scheme="light"] .price-filter input{color:#17202b}
 .asset-detail-meta>span{display:grid;gap:4px;padding:10px;border:1px solid rgba(130,160,195,.16);border-radius:10px;color:#8294aa;font-size:9px}
 .asset-detail-meta b{overflow:hidden;text-overflow:ellipsis;color:#eaf3ff;font-size:11px;font-weight:600}
 .asset-detail-price{display:flex;justify-content:space-between;align-items:center;padding:13px;border-radius:12px;background:rgba(48,130,214,.12)}
-.asset-detail-price small{color:#8da3bb;font-size:10px}.asset-detail-price strong{color:#f4f8ff;font:700 17px 'Space Grotesk',sans-serif}
+.asset-detail-price small{color:#8da3bb;font-size:10px}.asset-detail-price strong{color:#f4f8ff;font:700 17px Manrope,sans-serif}
 .asset-detail-note{color:#aabbd0;font-size:11px;line-height:1.6}
 .asset-detail-unavailable{display:grid;gap:5px;margin:12px 0;padding:12px;border:1px solid rgba(130,160,195,.15);border-radius:11px}
 .asset-detail-unavailable strong{color:#eaf3ff;font-size:11px}
@@ -698,7 +698,7 @@ html[data-telegram-color-scheme="light"] .asset-detail-price strong{color:#17202
 
 /* No fabricated gift artwork: neutral preview until verified media is imported. */
 .asset-preview-placeholder{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:min(82%,260px);min-height:112px;padding:18px;border:1px dashed #8ea4bb66;border-radius:14px;background:#0b1420a8;text-align:center;color:#a9bad0}
-.asset-preview-placeholder>span{font:800 10px 'Space Grotesk',Inter,sans-serif;letter-spacing:.22em;color:#75bfff}
+.asset-preview-placeholder>span{font:800 10px Manrope,Inter,sans-serif;letter-spacing:.22em;color:#75bfff}
 .asset-preview-placeholder>small{max-width:190px;margin:0;color:#8da1b8;font:500 9px/1.5 Manrope,Inter,sans-serif;letter-spacing:0}
 .asset-art-gift{background:linear-gradient(145deg,#15263a,#0c1420)}
 .asset-detail-art .asset-preview-placeholder{min-height:150px;width:100%;margin:auto}
