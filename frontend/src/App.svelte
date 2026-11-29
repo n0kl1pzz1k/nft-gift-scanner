@@ -166,6 +166,7 @@
   let telegramPremium = $state(false);
   let signedIn = $state(false);
   let authBusy = $state(false);
+  let authRestoreBusy = $state(false);
   let walletConnected = $state(false);
   let walletAddress = $state('');
   let authToken = $state('');
@@ -881,11 +882,16 @@
         : (ru ? 'Сумма меньше минимальной' : 'Amount is below the minimum');
       return;
     }
+    // Wait for startup session restoration or an in-flight Telegram login.
+    // A tap during either operation previously fell through to a false sign-in error.
     if (!signedIn || !authToken) {
-      // Mini App opened but the session is missing: re-exchange the live Telegram initData
-      // (verified server-side) before giving up.
-      if (window.Telegram?.WebApp?.initData) {
-        if (!authBusy) await telegramLogin(false);
+      const authWaitStarted = Date.now();
+      while ((authRestoreBusy || authBusy) && Date.now() - authWaitStarted < 15000) {
+        await new Promise(resolve => window.setTimeout(resolve, 50));
+      }
+      // Exchange initData only after session restoration has finished.
+      if ((!signedIn || !authToken) && window.Telegram?.WebApp?.initData && !authBusy) {
+        await telegramLogin(false);
       }
       if (!signedIn || !authToken) {
         gramDepositError = window.Telegram?.WebApp?.initData
@@ -1790,6 +1796,7 @@
   }
 
   async function restoreTelegramSession(): Promise<boolean> {
+    authRestoreBusy = true;
     let savedToken = '';
     try { savedToken = sessionStorage.getItem('hassle-nft-session-v1') || ''; } catch {}
     if (!savedToken.startsWith('grs_')) return false;
@@ -1819,6 +1826,8 @@
       isAdmin = false;
       try { sessionStorage.removeItem('hassle-nft-session-v1'); } catch {}
       return false;
+    } finally {
+      authRestoreBusy = false;
     }
   }
 
