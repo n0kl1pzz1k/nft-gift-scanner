@@ -238,7 +238,7 @@ def transition_gram_withdrawal(
     chain_tx_hash: str | None = None, chain_lt: str | None = None,
     failure_code: str | None = None, chain_confirmation_verified: bool = False,
     chain_failure_verified: bool = False, multisig_failure_verified: bool = False,
-    now: int | None = None,
+    chain_submission_verified: bool = False, now: int | None = None,
 ) -> dict[str, Any]:
     transitions = {
         "queued": {"awaiting_multisig", "failed", "cancelled"},
@@ -261,6 +261,8 @@ def transition_gram_withdrawal(
             return dict(row)
         if new_status == "submitted" and (not chain_tx_hash or not chain_lt):
             raise GramWithdrawalError("Submitted withdrawal requires an on-chain transaction reference")
+        if new_status == "submitted" and not chain_submission_verified:
+            raise GramWithdrawalError("Submitted withdrawal requires server-verified multisig execution")
         if new_status not in transitions.get(current, set()):
             raise PaymentStateError(f"Invalid withdrawal transition: {current} -> {new_status}")
         if new_status == "confirmed":
