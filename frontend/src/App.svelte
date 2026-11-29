@@ -157,6 +157,12 @@
   let walletConnected = $state(false);
   let walletAddress = $state('');
   let authToken = $state('');
+  let legalConsentAccepted = $state(false);
+  let legalConsentVersion = $state('2026-11-30-v1');
+  let legalConsentChecked = $state(false);
+  let legalConsentBusy = $state(false);
+  let legalConsentError = $state('');
+  let legalOpenRequest = $state(0);
   let isAdmin = $state(false);
   let notice = $state('');
   let createKind = $state<'listing' | 'buy-order'>('listing');
@@ -409,6 +415,57 @@
       throw error;
     }
     return data;
+  }
+
+  async function refreshLegalConsent(): Promise<boolean> {
+    const response = await fetchWithTimeout(API + '/api/legal/consent', { headers: authHeaders() }, 8000);
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Unable to check legal consent');
+    if (typeof data.required_version !== 'string') throw new Error('Invalid legal consent response');
+    legalConsentVersion = data.required_version;
+    legalConsentAccepted = data.accepted === true;
+    legalConsentChecked = true;
+    legalConsentChecked = false;
+    legalConsentError = '';
+    return legalConsentAccepted;
+  }
+
+  async function loadAuthenticatedWorkspace() {
+    if (isAdmin) await loadAdminOverview();
+    await loadMarketplace();
+    await loadFavorites();
+    await loadOffersAndDeals();
+    await loadSellerProfile();
+    await loadGramBalance();
+    await loadVerifiedInventory();
+  }
+
+  async function acceptCurrentLegalConsent() {
+    if (!legalConsentChecked || legalConsentBusy || !authToken) return;
+    legalConsentBusy = true;
+    legalConsentError = '';
+    try {
+      const response = await fetchWithTimeout(API + '/api/legal/consent', {
+        method: 'POST',
+        headers: { ...authHeaders(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version: legalConsentVersion, accepted: true }),
+      }, 10000);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (data.detail?.code === 'LEGAL_VERSION_OUTDATED') {
+          legalConsentVersion = data.detail.required_version;
+          throw new Error(lang === 'ru' ? 'Документы обновились. Проверь новую редакцию и подтверди согласие ещё раз.' : 'The documents were updated. Review the new version and accept again.');
+        }
+        throw new Error(data.detail?.message || data.detail || 'Unable to save acceptance');
+      }
+      legalConsentAccepted = true;
+      await loadAuthenticatedWorkspace();
+      notice = lang === 'ru' ? 'Условия приняты. Добро пожаловать в HASSLE NFT.' : 'Terms accepted. Welcome to HASSLE NFT.';
+    } catch (error) {
+      legalConsentError = error instanceof Error ? error.message : String(error);
+    } finally {
+      legalConsentBusy = false;
+    }
   }
 
   function orderFilterQuery() {
@@ -1697,17 +1754,14 @@
       telegramPremium = data.user.is_premium === true;
       isAdmin = data.is_admin === true;
       signedIn = true;
-      if (isAdmin) await loadAdminOverview();
-      await loadMarketplace();
-      await loadFavorites();
-      await loadOffersAndDeals();
-      await loadSellerProfile();
-      await loadGramBalance();
-      await loadVerifiedInventory();
+      const accepted = await refreshLegalConsent();
+      if (accepted) await loadAuthenticatedWorkspace();
       return true;
     } catch {
       authToken = '';
       signedIn = false;
+      legalConsentAccepted = false;
+      legalConsentChecked = false;
       telegramOwnershipSnapshotComplete = false;
       lastOwnershipRefreshAt = 0;
       walletConnected = false;
@@ -1745,17 +1799,15 @@
       telegramPremium = data.user?.is_premium === true;
       isAdmin = data.is_admin === true;
       signedIn = true;
-      if (isAdmin) await loadAdminOverview();
-      await loadMarketplace();
-      await loadFavorites();
-      await loadOffersAndDeals();
-      await loadSellerProfile();
-      await loadVerifiedInventory();
-      if (showNotice) notice = t.signed;
+      const accepted = await refreshLegalConsent();
+      if (accepted) await loadAuthenticatedWorkspace();
+      if (showNotice && accepted) notice = t.signed;
     } catch (e) {
       isAdmin = false;
       signedIn = false;
       authToken = '';
+      legalConsentAccepted = false;
+      legalConsentChecked = false;
       telegramOwnershipSnapshotComplete = false;
       lastOwnershipRefreshAt = 0;
       try { sessionStorage.removeItem('hassle-nft-session-v1'); } catch {}
@@ -2537,7 +2589,31 @@
 
 
     {#if notice}<div class="toast" role="status">{notice}<button onclick={()=>notice=''}>×</button></div>{/if}
-    <LegalCenter lang={lang} />
+    <LegalCenter lang={lang} openRequest={legalOpenRequest} />
+    {#if signedIn && legalConsentChecked && !legalConsentAccepted}
+      <section class="legal-consent-gate" role="dialog" aria-modal="true" aria-labelledby="legal-consent-title">
+        <div class="legal-consent-panel">
+          <img src="/brand/hassle-mark.webp" alt="HASSLE NFT" />
+          <span class="eyebrow">HASSLE NFT · LEGAL CENTER</span>
+          <h2 id="legal-consent-title">{lang === 'ru' ? 'Перед началом работы' : 'Before you continue'}</h2>
+          <p>{lang === 'ru' ? 'Ознакомься с документами платформы. Для доступа к аккаунту и функциям маркетплейса необходимо принять актуальную редакцию условий.' : 'Please review the platform documents. Acceptance of the current version is required to use your account and marketplace features.'}</p>
+          <div class="legal-consent-docs">
+            {#each (lang === 'ru' ? ['Политика конфиденциальности','Пользовательское соглашение','Правила маркетплейса','Платежи и комиссии','Возвраты и споры','Риски цифровых активов','Поддержка и контакты'] : ['Privacy Policy','Terms of Service','Marketplace Rules','Payments and Fees','Refunds and Disputes','Digital Asset Risks','Support and Contacts']) as doc, i}
+              <button type="button" onclick={() => legalOpenRequest = i + 1}>{doc}<span>↗</span></button>
+            {/each}
+          </div>
+          <label class="legal-consent-check">
+            <input type="checkbox" bind:checked={legalConsentChecked} />
+            <span>{lang === 'ru' ? 'Я ознакомился(ась) с документами и принимаю Пользовательское соглашение, Правила маркетплейса и Политику конфиденциальности.' : 'I have reviewed and accept the Terms of Service, Marketplace Rules and Privacy Policy.'}</span>
+          </label>
+          {#if legalConsentError}<p class="legal-consent-error" role="alert">{legalConsentError}</p>{/if}
+          <button class="legal-consent-submit" type="button" onclick={acceptCurrentLegalConsent} disabled={!legalConsentChecked || legalConsentBusy}>
+            {legalConsentBusy ? (lang === 'ru' ? 'Сохраняем…' : 'Saving…') : (lang === 'ru' ? 'Принять и продолжить' : 'Accept and continue')}
+          </button>
+          <small>{lang === 'ru' ? 'Версия документов: ' + legalConsentVersion + '. Факт согласия и время фиксируются на сервере.' : 'Document version: ' + legalConsentVersion + '. Acceptance and server time are recorded.'}</small>
+        </div>
+      </section>
+    {/if}
   </main>
 </div>
 
