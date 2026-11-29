@@ -1196,6 +1196,11 @@ _READINESS_TABLES = (
     "marketplace_escrow_events",
     "marketplace_multisig_payout_reservations",
     "marketplace_dispute_resolution_approvals",
+    # GRAM deposit chain evidence and withdrawal reservation journal.
+    "gram_deposit_intents",
+    "gram_deposit_chain_events",
+    "gram_withdrawals",
+    "gram_withdrawal_events",
 )
 
 # Required columns are checked separately from table presence so an incomplete
@@ -1223,6 +1228,24 @@ _READINESS_COLUMNS = {
     "marketplace_escrow_events": {"id", "deal_id", "actor_user_id", "event_type", "event_key", "event_data", "created_at"},
     "marketplace_multisig_payout_reservations": {"deal_id", "payload_sha256", "actions_payload_hash", "expiration_date", "memo", "seller_wallet", "amount_nano", "treasury", "created_by", "created_at"},
     "marketplace_dispute_resolution_approvals": {"id", "deal_id", "admin_user_id", "decision", "idempotency_key", "created_at"},
+    "gram_deposit_intents": {
+        "id", "user_id", "network", "treasury_address", "amount_nano", "memo",
+        "idempotency_key", "status", "created_at", "expires_at", "confirmed_at",
+        "chain_tx_hash", "chain_lt", "ledger_transaction_id",
+    },
+    "gram_deposit_chain_events": {
+        "id", "network", "tx_hash", "tx_lt", "deposit_id", "sender_address",
+        "recipient_address", "amount_nano", "memo_hash", "observed_at",
+    },
+    "gram_withdrawals": {
+        "id", "user_id", "network", "destination_address", "amount_nano",
+        "fee_nano", "payout_nano", "status", "idempotency_key", "created_at",
+        "updated_at", "submitted_at", "confirmed_at", "chain_tx_hash", "chain_lt",
+        "failure_code",
+    },
+    "gram_withdrawal_events": {
+        "id", "withdrawal_id", "event_key", "event_type", "event_data", "created_at",
+    },
 }
 
 

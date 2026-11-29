@@ -65,6 +65,10 @@ class ApiContractTests(unittest.TestCase):
             "marketplace_ledger_entries",
             "marketplace_escrow_events",
             "marketplace_dispute_resolution_approvals",
+            "gram_deposit_intents",
+            "gram_deposit_chain_events",
+            "gram_withdrawals",
+            "gram_withdrawal_events",
         }
         self.assertTrue(required_tables.issubset(set(_READINESS_TABLES)))
         required_columns = {
@@ -91,6 +95,25 @@ class ApiContractTests(unittest.TestCase):
             "marketplace_dispute_resolution_approvals": {
                 "id", "deal_id", "admin_user_id", "decision",
                 "idempotency_key", "created_at",
+            },
+            "gram_deposit_intents": {
+                "id", "user_id", "network", "treasury_address", "amount_nano",
+                "memo", "idempotency_key", "status", "created_at", "expires_at",
+                "confirmed_at", "chain_tx_hash", "chain_lt", "ledger_transaction_id",
+            },
+            "gram_deposit_chain_events": {
+                "id", "network", "tx_hash", "tx_lt", "deposit_id", "sender_address",
+                "recipient_address", "amount_nano", "memo_hash", "observed_at",
+            },
+            "gram_withdrawals": {
+                "id", "user_id", "network", "destination_address", "amount_nano",
+                "fee_nano", "payout_nano", "status", "idempotency_key", "created_at",
+                "updated_at", "submitted_at", "confirmed_at", "chain_tx_hash",
+                "chain_lt", "failure_code",
+            },
+            "gram_withdrawal_events": {
+                "id", "withdrawal_id", "event_key", "event_type", "event_data",
+                "created_at",
             },
         }
         for table, columns in required_columns.items():
