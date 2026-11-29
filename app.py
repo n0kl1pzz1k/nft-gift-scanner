@@ -707,12 +707,15 @@ async def list_my_gram_withdrawals(
 async def _run_gram_deposit_indexer():
     """Poll canonical treasury account history; client callbacks never credit funds."""
     last_scan_log_at = 0
+    checkout_enabled = os.getenv("HASSLE_TON_CHECKOUT_ENABLED", "").strip() == "1"
+    token_configured = bool(os.getenv("TONAPI_TOKEN", "").strip())
+    logging.getLogger("hassle_nft.gram").info(
+        "GRAM deposit indexer startup checkout_enabled=%s tonapi_token_configured=%s",
+        checkout_enabled, token_configured,
+    )
     while True:
         try:
-            if (
-                os.getenv("HASSLE_TON_CHECKOUT_ENABLED", "").strip() == "1"
-                and os.getenv("TONAPI_TOKEN", "").strip()
-            ):
+            if checkout_enabled and token_configured:
                 treasury, network = _gram_deposit_configuration()
                 base_url = (
                     "https://tonapi.io" if network == "mainnet"
@@ -793,6 +796,12 @@ async def _run_gram_deposit_indexer():
                             decoded_comments, hassle_memos, processed,
                         )
                         last_scan_log_at = now
+                elif int(time.time()) - last_scan_log_at >= 60:
+                    logging.getLogger("hassle_nft.gram").info(
+                        "GRAM deposit indexer scan pending=0 scanned=0 incoming=0 "
+                        "decoded_comments=0 hassle_memos=0 confirmed=0"
+                    )
+                    last_scan_log_at = int(time.time())
                 with marketplace._db() as connection:
                     expire_gram_deposit_intents(connection)
         except asyncio.CancelledError:
