@@ -2684,6 +2684,25 @@ class SharedMarketplaceTests(unittest.TestCase):
         self.assertEqual(withdrawn.status_code, 200)
         self.assertEqual(withdrawn.json()["item"]["status"], "withdrawn")
 
+    def test_ton_offer_amounts_reject_precision_below_one_nanoton(self):
+        owner_headers = {"X-Telegram-Init-Data": "user-a"}
+        buyer_headers = {"X-Telegram-Init-Data": "user-b"}
+        listing = self.client.post(
+            "/api/marketplace/orders", headers=owner_headers,
+            json={"kind": "listing", "title": "Nanoton offer asset", "price": "1", "currency": "TON"},
+        )
+        self.assertEqual(listing.status_code, 201, listing.text)
+        invalid = self.client.post(
+            "/api/marketplace/offers", headers=buyer_headers,
+            json={"order_id": listing.json()["item"]["id"], "amount": "0.0000000001"},
+        )
+        self.assertEqual(invalid.status_code, 422)
+        valid = self.client.post(
+            "/api/marketplace/offers", headers=buyer_headers,
+            json={"order_id": listing.json()["item"]["id"], "amount": "0.000000001"},
+        )
+        self.assertEqual(valid.status_code, 201, valid.text)
+
     def test_offer_author_can_edit_pending_offer_and_currency_rules_are_enforced(self):
         owner_headers = {"X-Telegram-Init-Data": "user-a"}
         buyer_headers = {"X-Telegram-Init-Data": "user-b"}
@@ -3411,6 +3430,19 @@ class SharedMarketplaceTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 422)
         self.assertIn("immutable", response.json()["detail"].lower())
+
+    def test_ton_listing_prices_reject_precision_below_one_nanoton(self):
+        headers = {"X-Telegram-Init-Data": "user-a"}
+        invalid = self.client.post(
+            "/api/marketplace/orders", headers=headers,
+            json={"kind": "listing", "title": "Sub-nanoton listing", "price": "0.0000000001", "currency": "TON"},
+        )
+        self.assertEqual(invalid.status_code, 422)
+        valid = self.client.post(
+            "/api/marketplace/orders", headers=headers,
+            json={"kind": "listing", "title": "Nanoton listing", "price": "0.000000001", "currency": "TON"},
+        )
+        self.assertEqual(valid.status_code, 201, valid.text)
 
     def test_order_edit_validates_payload_and_requires_auth(self):
         owner_headers = {"X-Telegram-Init-Data": "user-a"}
