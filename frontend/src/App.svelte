@@ -160,6 +160,7 @@
   let legalConsentAccepted = $state(false);
   let legalConsentVersion = $state('2026-11-30-v1');
   let legalConsentChecked = $state(false);
+  let legalConsentReady = $state(false);
   let legalConsentBusy = $state(false);
   let legalConsentError = $state('');
   let legalOpenRequest = $state(0);
@@ -424,8 +425,7 @@
     if (typeof data.required_version !== 'string') throw new Error('Invalid legal consent response');
     legalConsentVersion = data.required_version;
     legalConsentAccepted = data.accepted === true;
-    legalConsentChecked = true;
-    legalConsentChecked = false;
+    legalConsentReady = true;
     legalConsentError = '';
     return legalConsentAccepted;
   }
@@ -1761,6 +1761,7 @@
       authToken = '';
       signedIn = false;
       legalConsentAccepted = false;
+      legalConsentReady = false;
       legalConsentChecked = false;
       telegramOwnershipSnapshotComplete = false;
       lastOwnershipRefreshAt = 0;
@@ -2590,7 +2591,7 @@
 
     {#if notice}<div class="toast" role="status">{notice}<button onclick={()=>notice=''}>×</button></div>{/if}
     <LegalCenter lang={lang} openRequest={legalOpenRequest} />
-    {#if signedIn && legalConsentChecked && !legalConsentAccepted}
+    {#if signedIn && legalConsentReady && !legalConsentAccepted}
       <section class="legal-consent-gate" role="dialog" aria-modal="true" aria-labelledby="legal-consent-title">
         <div class="legal-consent-panel">
           <img src="/brand/hassle-mark.webp" alt="HASSLE NFT" />
