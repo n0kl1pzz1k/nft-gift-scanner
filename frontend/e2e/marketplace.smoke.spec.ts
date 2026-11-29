@@ -1,6 +1,11 @@
 import { expect, test } from '@playwright/test';
 
 async function stubTelegramAndApi(page: import('@playwright/test').Page, authenticated = false) {
+  page.on('pageerror', error => console.error('[e2e pageerror]', error.stack || error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') console.error('[e2e console error]', message.text());
+  });
+  page.on('requestfailed', request => console.error('[e2e request failed]', request.url(), request.failure()?.errorText));
   await page.route('https://telegram.org/js/telegram-web-app.js', async route => {
     await route.fulfill({
       status: 200,
