@@ -18,6 +18,7 @@ class TonConnectApiTests(unittest.TestCase):
         marketplace.init_marketplace_db()
         ton_connect.init_ton_connect_db()
         marketplace.upsert_telegram_user({"id": "101", "first_name": "Wallet owner"})
+        marketplace.accept_legal_consent("101", app.LEGAL_CONSENT_VERSION, True)
         self.session = marketplace.create_telegram_session("101")
         self.client = TestClient(app.app)
 
