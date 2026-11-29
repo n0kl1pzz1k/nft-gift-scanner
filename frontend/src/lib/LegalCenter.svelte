@@ -111,7 +111,7 @@
   let docs = $derived(lang === 'ru' ? ruDocs : enDocs);
 
   $effect(() => {
-    if (openRequest > 0 && openRequest <= docs.length) activeDoc = openRequest - 1;
+    if (openRequest > 0) activeDoc = (openRequest - 1) % docs.length;
   });
 </script>
 
