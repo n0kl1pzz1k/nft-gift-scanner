@@ -65,3 +65,28 @@ def test_gram_usd_quote_uses_recent_cache_when_provider_is_temporarily_down(monk
 
     assert price == 2.75
     assert quote_time == fetched_at
+
+
+def test_gram_price_route_registered_once_with_expected_shape(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    routes = [
+        r for r in app_module.app.routes
+        if getattr(r, "path", None) == "/api/marketplace/gram-price" and "GET" in getattr(r, "methods", set())
+    ]
+    assert len(routes) == 1
+
+    async def fake_price():
+        return 2.5, 1700000000
+
+    monkeypatch.setattr(app_module, "_get_gram_usd_price", fake_price)
+    monkeypatch.setenv("HASSLE_GRAM_DEPOSIT_MIN_USD", "0.001")
+    body = TestClient(app_module.app).get("/api/marketplace/gram-price").json()
+    assert body == {
+        "currency": "GRAM",
+        "quote_currency": "USD",
+        "price": "2.5",
+        "source": "CoinGecko",
+        "fetched_at": 1700000000,
+        "minimum_deposit_usd": "0.001",
+    }

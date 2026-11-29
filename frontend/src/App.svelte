@@ -2621,7 +2621,7 @@
     {#if notice}<div class="toast" role="status">{notice}<button onclick={()=>notice=''}>×</button></div>{/if}
     <LegalCenter lang={lang} openRequest={legalOpenRequest} />
     {#if signedIn && legalConsentReady && !legalConsentAccepted}
-      <section class="legal-consent-gate" role="dialog" aria-modal="true" aria-labelledby="legal-consent-title">
+      <div class="legal-consent-gate" role="dialog" aria-modal="true" aria-labelledby="legal-consent-title">
         <div class="legal-consent-panel">
           <img src="/brand/hassle-mark.webp" alt="HASSLE NFT" />
           <span class="eyebrow">HASSLE NFT · LEGAL CENTER</span>
@@ -2642,7 +2642,7 @@
           </button>
           <small>{lang === 'ru' ? 'Версия документов: ' + legalConsentVersion + '. Факт согласия и время фиксируются на сервере.' : 'Document version: ' + legalConsentVersion + '. Acceptance and server time are recorded.'}</small>
         </div>
-      </section>
+      </div>
     {/if}
   </main>
 </div>
