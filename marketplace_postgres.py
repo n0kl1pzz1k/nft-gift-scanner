@@ -6,7 +6,9 @@ from typing import Any
 _TABLES = (
 """CREATE TABLE IF NOT EXISTS telegram_users (telegram_id TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT '', first_name TEXT NOT NULL DEFAULT '', last_name TEXT NOT NULL DEFAULT '', photo_url TEXT NOT NULL DEFAULT '', language_code TEXT NOT NULL DEFAULT '', is_premium BOOLEAN NOT NULL DEFAULT FALSE, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)""",
 """CREATE TABLE IF NOT EXISTS user_profiles (profile_id TEXT PRIMARY KEY, telegram_id TEXT NOT NULL UNIQUE REFERENCES telegram_users(telegram_id), display_name TEXT NOT NULL, bio TEXT NOT NULL DEFAULT '', created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)""",
-"""CREATE TABLE IF NOT EXISTS telegram_sessions (token_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL REFERENCES telegram_users(telegram_id), created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, revoked_at BIGINT)""",
+"""CREATE TABLE IF NOT EXISTS legal_consents (telegram_id TEXT NOT NULL REFERENCES telegram_users(telegram_id), version TEXT NOT NULL, accepted_at BIGINT NOT NULL, PRIMARY KEY(telegram_id,version))",
+"CREATE INDEX IF NOT EXISTS idx_legal_consents_user_time ON legal_consents(telegram_id,accepted_at DESC)",
+"CREATE TABLE IF NOT EXISTS telegram_sessions (token_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL REFERENCES telegram_users(telegram_id), created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL, revoked_at BIGINT)""",
 """CREATE TABLE IF NOT EXISTS telegram_initdata_uses (initdata_hash TEXT PRIMARY KEY, telegram_id TEXT NOT NULL, consumed_at BIGINT NOT NULL, expires_at BIGINT NOT NULL)""",
 """CREATE TABLE IF NOT EXISTS telegram_update_inbox (update_id BIGINT PRIMARY KEY, payload_hash TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('processing','processed')), received_at BIGINT NOT NULL, lease_until BIGINT NOT NULL, processed_at BIGINT, attempts INTEGER NOT NULL DEFAULT 1)""",
 """CREATE TABLE IF NOT EXISTS user_favorites (telegram_id TEXT NOT NULL, gift_id TEXT NOT NULL, gift_json TEXT NOT NULL, created_at BIGINT NOT NULL, updated_at BIGINT NOT NULL, PRIMARY KEY(telegram_id,gift_id))""",
