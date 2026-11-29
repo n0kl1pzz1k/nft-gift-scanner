@@ -101,9 +101,10 @@
       ['Independent assessment', 'Verify the asset and deal terms yourself and never risk funds you cannot afford to lose.']
     ]},
     { title: 'Support and Contacts', subtitle: 'How to get help', sections: [
-      ['Contact support', 'For account, listing, payment, delivery, report or data requests, use the official HASSLE NFT support channel shown in the Telegram bot or app.'],
-      ['Include', 'Provide the relevant account details, listing or deal ID, a short description and a public transaction link if available. Never send wallet secrets.'],
-      ['Security', 'Support will never ask for your password, Telegram login code, seed phrase or private key.']
+      ['Contact support', 'The current official HASSLE NFT support contact is @n0kl1pzz1k: https://t.me/n0kl1pzz1k. Contact us about accounts, listings, offers, payments, asset delivery, reports or data requests.'],
+      ['What to include', 'Briefly describe the issue and include your Telegram username if needed, the listing or deal ID and a public transaction link if available. Never send wallet secrets or login codes.'],
+      ['Future in-app assistant', 'An AI support assistant inside the marketplace is planned for a future release. It is not available yet. Until then, use @n0kl1pzz1k as the support contact.'],
+      ['Security', 'Support will never ask for your password, Telegram login code, seed phrase or private key. Check the exact username and beware of impersonators.']
     ]}
   ];
 
