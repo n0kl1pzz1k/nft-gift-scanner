@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { fade } from 'svelte/transition';
+  import { fade, fly } from 'svelte/transition';
   import AssetCard from './lib/AssetCard.svelte';
   import GramToken from './lib/GramToken.svelte';
   import BottomNav from './lib/BottomNav.svelte';
@@ -1846,7 +1846,7 @@
     </header>
 
     {#if view==='profile' && !signedIn}
-      <section class="page-heading compact-heading">
+      <section class="page-heading compact-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}>
         <div class="eyebrow">HASSLE NFT · ACCOUNT</div>
         <h1>{t.profile}</h1>
         <p>{lang==='ru'?'Аккаунт Telegram и публичная карточка продавца':'Your Telegram account and public seller card'}</p>
@@ -1858,10 +1858,10 @@
         <small>{lang==='ru'?'Если кнопка недоступна, открой Mini App через кнопку в боте.':'If sign-in is unavailable, open the Mini App using the bot button.'}</small>
       </section>
     {:else if view==='seller'}
-      <section class="page-heading"><div class="eyebrow">HASSLE NFT · SELLER</div><h1>{lang==='ru'?'Профиль продавца':'Seller profile'}</h1><p>{lang==='ru'?'Публичная информация и активы на продаже':'Public information and active listings'}</p></section>
+      <section class="page-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div class="eyebrow">HASSLE NFT · SELLER</div><h1>{lang==='ru'?'Профиль продавца':'Seller profile'}</h1><p>{lang==='ru'?'Публичная информация и активы на продаже':'Public information and active listings'}</p></section>
       {#if publicSellerBusy}<div class="state-panel">{t.loading}</div>
       {:else if publicSellerProfile}
-        <section class="public-seller-layout">
+        <section class="public-seller-layout" transition:fly={{ y: 9, duration: 190, opacity: 0 }}>
           <article class="profile-card public-seller-card">
             <div class="profile-avatar"><span>{publicSellerProfile.display_name.slice(0,1).toUpperCase()}</span></div>
             <div class="public-seller-identity"><h2>{publicSellerProfile.display_name}</h2>{#if publicSellerProfile.username}<p>@{publicSellerProfile.username}</p>{/if}<p>{publicSellerProfile.bio || (lang==='ru'?'Продавец HASSLE NFT':'HASSLE NFT seller')}</p><small>{lang==='ru'?'На платформе с':'Member since'} {new Date(publicSellerProfile.created_at*1000).toLocaleDateString(lang==='ru'?'ru-RU':'en-US')}</small></div>
@@ -1877,7 +1877,7 @@
         </section>
       {:else}<div class="state-panel">{lang==='ru'?'Профиль не найден.':'Seller profile not found.'}</div>{/if}
     {:else if view==='orders'}
-      <section class="market-overview catalog-first" id="asset-feed">
+      <section class="market-overview catalog-first" id="asset-feed" transition:fly={{ y: 9, duration: 190, opacity: 0 }}>
         <div class="market-heading-row catalog-heading"><div><div class="eyebrow">HASSLE NFT MARKET</div><h2>{lang==='ru'?'Каталог NFT-подарков':'NFT Gift Catalogue'}</h2></div><button class="refresh-button" type="button" onclick={startBuyRequest}>{lang==='ru'?'＋ Хочу купить':'＋ Post buy request'}</button></div>
         <div class="market-live-stats" aria-label={lang==='ru'?'Показатели маркетплейса':'Marketplace statistics'}>
           <div><span>{lang==='ru'?'Активные лоты':'Active listings'}</span><strong>{marketplaceStats.active_listings.toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong></div>
@@ -1927,10 +1927,10 @@
         {/if}
       </section>
        {:else if view==='auctions'}
-       <section class="page-heading compact-heading"><div class="eyebrow">HASSLE NFT · LIVE BIDDING</div><h1>{lang==='ru'?'Аукционы':'Auctions'}</h1><p>{lang==='ru'?'Торги появятся после подключения серверной логики аукционов.':'Auctions will appear when the server-side bidding engine is connected.'}</p></section>
-       <section class="auction-intro-card"><div class="auction-emblem">♢</div><div><span class="eyebrow">{lang==='ru'?'СЛЕДУЮЩИЙ ЭТАП':'COMING NEXT'}</span><h2>{lang==='ru'?'Торги без фальшивых лотов':'Real bidding, no placeholder lots'}</h2><p>{lang==='ru'?'Здесь будут реальные NFT-подарки с таймером, текущей ставкой и историей торгов. Пока backend-аукционы не включены, каталог остаётся пустым.':'Real NFT gifts, countdowns, live bids and bidding history will live here. No demo listings are shown while the auction backend is unavailable.'}</p></div><span class="auction-status">{lang==='ru'?'СКОРО':'SOON'}</span></section>
+       <section class="page-heading compact-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div class="eyebrow">HASSLE NFT · LIVE BIDDING</div><h1>{lang==='ru'?'Аукционы':'Auctions'}</h1><p>{lang==='ru'?'Торги появятся после подключения серверной логики аукционов.':'Auctions will appear when the server-side bidding engine is connected.'}</p></section>
+       <section class="auction-intro-card" transition:fly={{ y: 9, duration: 220, opacity: 0 }}><div class="auction-emblem">♢</div><div><span class="eyebrow">{lang==='ru'?'СЛЕДУЮЩИЙ ЭТАП':'COMING NEXT'}</span><h2>{lang==='ru'?'Торги без фальшивых лотов':'Real bidding, no placeholder lots'}</h2><p>{lang==='ru'?'Здесь будут реальные NFT-подарки с таймером, текущей ставкой и историей торгов. Пока backend-аукционы не включены, каталог остаётся пустым.':'Real NFT gifts, countdowns, live bids and bidding history will live here. No demo listings are shown while the auction backend is unavailable.'}</p></div><span class="auction-status">{lang==='ru'?'СКОРО':'SOON'}</span></section>
      {:else if view==='offers'}
-       <section class="market-activity-page">
+       <section class="market-activity-page" transition:fly={{ y: 9, duration: 190, opacity: 0 }}>
          <header class="market-activity-header">
            <div><div class="eyebrow">HASSLE NFT · MARKET PULSE</div><h1>{lang==='ru'?'Активность рынка':'Market activity'}</h1><p>{lang==='ru'?'Объём торгов, закрытые позиции и состояние коллекций за последние 24 часа.':'Trading volume, matched positions and collection activity over the last 24 hours.'}</p></div>
            <button class="refresh-button" type="button" onclick={loadMarketplace} disabled={marketplaceLoading}>↻ {t.refresh}</button>
@@ -2045,16 +2045,16 @@
          <div class="inventory-empty-state"><span class="state-icon">✦</span><strong>{lang==='ru'?'Пока нет подтверждённых активов':'No verified assets yet'}</strong><small>{lang==='ru'?'Ручное создание карточек отключено. Импортируй подарки Telegram или подключи GRAM-кошелёк для проверки NFT.':'Manual asset creation is disabled. Import Telegram gifts or connect a GRAM wallet to verify on-chain NFTs.'}</small></div>
        {/if}
       {:else if view==='favorites'}
-      <section class="page-heading compact-heading favorites-heading"><div><div class="eyebrow">HASSLE NFT</div><h1>{t.favoritesTitle}</h1></div><button class="refresh-button" onclick={()=>view='orders'}>{lang==='ru'?'Назад в маркет':'Back to market'}</button></section>
+      <section class="page-heading compact-heading favorites-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div><div class="eyebrow">HASSLE NFT</div><h1>{t.favoritesTitle}</h1></div><button class="refresh-button" onclick={()=>view='orders'}>{lang==='ru'?'Назад в маркет':'Back to market'}</button></section>
       {#if favoriteOrders.length}<div class="orders-list">{#each favoriteOrders as order (order.id)}<article class="order-card"><div class="order-icon">{order.kind==='listing'?'↗':'⌕'}</div><div class="order-main"><div class="order-kind">{order.kind==='listing'?t.sell:t.buy}</div><h3>{order.title}</h3><p>{order.owner}</p></div><div class="order-price"><strong>{#if order.currency==='XTR'}{order.price} Stars{:else}<span class="gram-amount"><GramToken size={14}/>{order.price}</span>{/if}</strong><span class={'status-'+order.status}>{order.status==='active'?t.active:order.status==='matched'?t.matched:t.cancelled}</span></div><button class="heart-button hearted" onclick={()=>toggleFavoriteOrder(order)}>♥</button></article>{/each}</div>{:else}<div class="state-panel">{t.noFavorites}<button class="search-button" onclick={()=>view='orders'}>{lang==='ru'?'К активам':'Browse assets'}</button></div>{/if}
     {:else if view==='profile'}
-      <section class="page-heading compact-heading profile-heading"><div><div class="eyebrow">HASSLE NFT · ACCOUNT</div><h1>{t.profile}</h1></div><span class="profile-heading-user">{telegramUsername || telegramUser || 'HASSLE MEMBER'}</span></section>
+      <section class="page-heading compact-heading profile-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div><div class="eyebrow">HASSLE NFT · ACCOUNT</div><h1>{t.profile}</h1></div><span class="profile-heading-user">{telegramUsername || telegramUser || 'HASSLE MEMBER'}</span></section>
       <nav class="profile-tabs" aria-label={lang==='ru'?'Разделы профиля':'Profile sections'}>
         <button type="button" class:active={profileTab==='account'} onclick={()=>profileTab='account'}><span>◉</span>{lang==='ru'?'Аккаунт':'Account'}</button>
         <button type="button" class:active={profileTab==='inventory'} onclick={()=>{profileTab='inventory';void refreshOwnershipInventory();}}><span>▧</span>{lang==='ru'?'Инвентарь':'Inventory'}<small>{visibleVerifiedAssets.length}</small></button>
         {#if isAdmin}<button type="button" class:active={profileTab==='admin'} onclick={()=>{profileTab='admin';void loadAdminOverview();}}><span>⌘</span>{lang==='ru'?'Админ':'Admin'}</button>{/if}
       </nav>
-      <section class="profile-layout" data-profile-view data-profile-tab={profileTab}><article class="profile-card profile-main"><div class="profile-avatar">{#if telegramPhoto}<img src={telegramPhoto} alt="Profile"/>{:else}<span>{telegramUser?telegramUser.slice(0,1).toUpperCase():'G'}</span>{/if}</div><div><h2>{telegramUser||t.guest}</h2><p>{signedIn?t.signed:t.authHint}</p>{#if telegramUsername}<small class="profile-handle">{telegramUsername}</small>{/if}{#if telegramPremium}<span class="profile-premium">TELEGRAM PREMIUM</span>{/if}</div>{#if !signedIn}<button class="publish-button" onclick={()=>telegramLogin()} disabled={authBusy}>{authBusy?(lang==='ru'?'Подтверждаем…':'Verifying…'):t.signIn+' →'}</button>{:else}<span class="telegram-verified-state">✓ {lang==='ru'?'Подтверждено':'Verified'}</span>{/if}</article>
+      <section class="profile-layout" transition:fly={{ y: 9, duration: 190, opacity: 0 }} data-profile-view data-profile-tab={profileTab}><article class="profile-card profile-main"><div class="profile-avatar">{#if telegramPhoto}<img src={telegramPhoto} alt="Profile"/>{:else}<span>{telegramUser?telegramUser.slice(0,1).toUpperCase():'G'}</span>{/if}</div><div><h2>{telegramUser||t.guest}</h2><p>{signedIn?t.signed:t.authHint}</p>{#if telegramUsername}<small class="profile-handle">{telegramUsername}</small>{/if}{#if telegramPremium}<span class="profile-premium">TELEGRAM PREMIUM</span>{/if}</div>{#if !signedIn}<button class="publish-button" onclick={()=>telegramLogin()} disabled={authBusy}>{authBusy?(lang==='ru'?'Подтверждаем…':'Verifying…'):t.signIn+' →'}</button>{:else}<span class="telegram-verified-state">✓ {lang==='ru'?'Подтверждено':'Verified'}</span>{/if}</article>
       <div class="account-stats-grid profile-stats-grid">
         {#each [{label:lang==='ru'?'Активные объявления':'Active listings',value:accountStats.active_orders},{label:lang==='ru'?'Завершённые сделки':'Completed trades',value:accountStats.completed_orders},{label:lang==='ru'?'Отправлено офферов':'Offers sent',value:accountStats.pending_offers_sent},{label:lang==='ru'?'Входящие офферы':'Incoming offers',value:accountStats.pending_offers_received}] as metric}
           <div class="account-stat"><small>{metric.label}</small><strong>{metric.value}</strong></div>
