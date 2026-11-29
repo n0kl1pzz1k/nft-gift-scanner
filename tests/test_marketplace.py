@@ -3845,6 +3845,66 @@ class SharedMarketplaceTests(unittest.TestCase):
         self.assertEqual(deal["status"], "expired")
         self.assertEqual(order["status"], "active")
 
+    def test_unpaid_reservation_waits_for_latest_invoice_expiry_not_original_ttl(self):
+        seller_headers = {"X-Telegram-Init-Data": "user-a"}
+        buyer_headers = {"X-Telegram-Init-Data": "user-b"}
+        listing = self.client.post(
+            "/api/marketplace/orders", headers=seller_headers,
+            json={"kind": "listing", "title": "Invoice expiry gift", "price": "10", "currency": "TON"},
+        )
+        self.assertEqual(listing.status_code, 201, listing.text)
+        offer = self.client.post(
+            "/api/marketplace/offers", headers=buyer_headers,
+            json={"order_id": listing.json()["item"]["id"], "amount": "9"},
+        )
+        self.assertEqual(offer.status_code, 201, offer.text)
+        accepted = self.client.patch(
+            f"/api/marketplace/offers/{offer.json()['item']['id']}",
+            headers=seller_headers, json={"action": "accept"},
+        )
+        self.assertEqual(accepted.status_code, 200, accepted.text)
+        deal_id = accepted.json()["deal_id"]
+
+        with marketplace_offers._db() as conn:
+            created_at = conn.execute(
+                "SELECT created_at FROM marketplace_deals WHERE id=?", (deal_id,)
+            ).fetchone()["created_at"]
+            transition_deal_status(
+                conn, deal_id=deal_id, new_status="awaiting_payment",
+                actor_user_id="202", idempotency_key=f"{deal_id}:test-awaiting",
+                event_type="deal_payment_requested", event_data={}, now=created_at + 1,
+            )
+            intent = create_payment_intent(
+                conn, deal_id=deal_id, provider="ton", currency="TON", amount="9",
+                idempotency_key=f"{deal_id}:test-ton-invoice",
+                expires_at=created_at + 901, invoice_payload=f"HASSLE:{deal_id}",
+                metadata={"buyer_telegram_id": "202"}, now=created_at + 1,
+            )
+            transition_payment_intent(conn, intent["id"], "pending", now=created_at + 1)
+            transition_deal_status(
+                conn, deal_id=deal_id, new_status="payment_pending",
+                actor_user_id="202", idempotency_key=f"{deal_id}:test-payment-pending",
+                event_type="payment_pending", event_data={}, now=created_at + 1,
+            )
+            conn.commit()
+
+        before_invoice_expiry = marketplace_offers.expire_unpaid_marketplace_deals(
+            now=created_at + 301, ttl_seconds=300,
+        )
+        self.assertEqual(before_invoice_expiry["expired_deals"], 0)
+        with marketplace_offers._db() as conn:
+            self.assertEqual(
+                conn.execute("SELECT status FROM marketplace_orders WHERE id=?",
+                             (listing.json()["item"]["id"],)).fetchone()["status"],
+                "matched",
+            )
+
+        after_invoice_expiry = marketplace_offers.expire_unpaid_marketplace_deals(
+            now=created_at + 902, ttl_seconds=300,
+        )
+        self.assertEqual(after_invoice_expiry["expired_deals"], 1)
+        self.assertEqual(after_invoice_expiry["reservations_released"], 1)
+
     def test_unpaid_timeout_never_releases_a_deal_with_confirmed_payment(self):
         seller_headers = {"X-Telegram-Init-Data": "user-a"}
         buyer_headers = {"X-Telegram-Init-Data": "user-b"}
