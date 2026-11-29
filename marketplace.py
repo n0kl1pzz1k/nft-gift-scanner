@@ -288,6 +288,15 @@ def init_marketplace_db() -> None:
             FOREIGN KEY(telegram_id) REFERENCES telegram_users(telegram_id)
         );
         CREATE INDEX IF NOT EXISTS idx_user_profiles_updated ON user_profiles(updated_at DESC);
+        CREATE TABLE IF NOT EXISTS legal_consents (
+            telegram_id TEXT NOT NULL,
+            version TEXT NOT NULL,
+            accepted_at INTEGER NOT NULL,
+            PRIMARY KEY (telegram_id, version),
+            FOREIGN KEY(telegram_id) REFERENCES telegram_users(telegram_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_legal_consents_user_time
+            ON legal_consents(telegram_id, accepted_at DESC);
         CREATE TABLE IF NOT EXISTS telegram_sessions (
             token_hash TEXT PRIMARY KEY,
             telegram_id TEXT NOT NULL,
@@ -895,6 +904,47 @@ def create_telegram_session(telegram_id: str, ttl_seconds: int = 43200) -> str:
             (token_hash, safe_id, now, now + ttl),
         )
     return token
+
+
+def get_legal_consent(telegram_id: str, version: str) -> dict[str, Any] | None:
+    """Return the server-recorded acceptance for one exact legal document version."""
+    safe_id = str(telegram_id).strip()
+    if not safe_id.isdigit() or not isinstance(version, str) or not version or len(version) > 64:
+        return None
+    with _db() as conn:
+        row = conn.execute(
+            "SELECT version, accepted_at FROM legal_consents WHERE telegram_id = ? AND version = ?",
+            (safe_id, version),
+        ).fetchone()
+    return {"version": str(row["version"]), "accepted_at": int(row["accepted_at"])} if row else None
+
+
+def accept_legal_consent(telegram_id: str, version: str, accepted: bool) -> dict[str, Any]:
+    """Append a versioned consent record; repeated submissions are idempotent."""
+    safe_id = str(telegram_id).strip()
+    if not safe_id.isdigit():
+        raise ValueError("A verified Telegram user ID is required")
+    if not isinstance(version, str) or not version or len(version) > 64:
+        raise ValueError("A valid legal version is required")
+    if accepted is not True:
+        raise ValueError("Explicit acceptance is required")
+    now = int(time.time())
+    with _db() as conn:
+        begin_write(conn, f"legal-consent:{safe_id}:{version}")
+        conn.execute(
+            """INSERT INTO legal_consents(telegram_id, version, accepted_at)
+               VALUES (?, ?, ?)
+               ON CONFLICT(telegram_id, version) DO NOTHING""",
+            (safe_id, version, now),
+        )
+        row = conn.execute(
+            "SELECT version, accepted_at FROM legal_consents WHERE telegram_id = ? AND version = ?",
+            (safe_id, version),
+        ).fetchone()
+        conn.commit()
+    if row is None:
+        raise RuntimeError("Legal consent record could not be persisted")
+    return {"version": str(row["version"]), "accepted_at": int(row["accepted_at"])}
 
 
 def get_telegram_session_user(token: str) -> dict[str, Any] | None:
