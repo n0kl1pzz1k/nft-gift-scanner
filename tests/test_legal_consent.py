@@ -37,7 +37,7 @@ class LegalConsentApiTests(unittest.TestCase):
         self.assertFalse(status.json()["accepted"])
         self.assertEqual(status.json()["required_version"], api.LEGAL_CONSENT_VERSION)
 
-        blocked = self.client.get("/api/marketplace/orders", headers=self.headers)
+        blocked = self.client.get("/api/marketplace/balance/me", headers=self.headers)
         self.assertEqual(blocked.status_code, 403)
         self.assertEqual(blocked.json()["detail"]["code"], "LEGAL_CONSENT_REQUIRED")
 
@@ -77,7 +77,7 @@ class LegalConsentApiTests(unittest.TestCase):
 
         status = self.client.get("/api/legal/consent", headers=self.headers)
         self.assertTrue(status.json()["accepted"])
-        allowed = self.client.get("/api/marketplace/orders", headers=self.headers)
+        allowed = self.client.get("/api/marketplace/balance/me", headers=self.headers)
         self.assertEqual(allowed.status_code, 200)
 
 
