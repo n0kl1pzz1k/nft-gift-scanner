@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { lang = 'ru' }: { lang?: string } = $props();
+  let { lang = 'ru', openRequest = 0 }: { lang?: string; openRequest?: number } = $props();
   let activeDoc = $state<number | null>(null);
 
   const ruDocs = [
@@ -109,6 +109,10 @@
   ];
 
   let docs = $derived(lang === 'ru' ? ruDocs : enDocs);
+
+  $effect(() => {
+    if (openRequest > 0 && openRequest <= docs.length) activeDoc = openRequest - 1;
+  });
 </script>
 
 <footer class="legal-footer">
