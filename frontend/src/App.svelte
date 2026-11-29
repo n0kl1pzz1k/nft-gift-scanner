@@ -419,15 +419,24 @@
   }
 
   async function refreshLegalConsent(): Promise<boolean> {
-    const response = await fetchWithTimeout(API + '/api/legal/consent', { headers: authHeaders() }, 8000);
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Unable to check legal consent');
-    if (typeof data.required_version !== 'string') throw new Error('Invalid legal consent response');
-    legalConsentVersion = data.required_version;
-    legalConsentAccepted = data.accepted === true;
-    legalConsentReady = true;
-    legalConsentError = '';
-    return legalConsentAccepted;
+    try {
+      const response = await fetchWithTimeout(API + '/api/legal/consent', { headers: authHeaders() }, 8000);
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.detail?.message || data.detail || 'Unable to check legal consent');
+      if (typeof data.required_version !== 'string') throw new Error('Invalid legal consent response');
+      legalConsentVersion = data.required_version;
+      legalConsentAccepted = data.accepted === true;
+      legalConsentReady = true;
+      legalConsentError = '';
+      return legalConsentAccepted;
+    } catch (error) {
+      // Keep the newly issued Telegram session. initData is single-use, so
+      // clearing it here would strand the user if this status request briefly fails.
+      legalConsentAccepted = false;
+      legalConsentReady = true;
+      legalConsentError = error instanceof Error ? error.message : String(error);
+      return false;
+    }
   }
 
   async function loadAuthenticatedWorkspace() {
