@@ -2339,6 +2339,37 @@ def create_marketplace_offers_router(
                 conn.rollback()
                 raise HTTPException(status_code=409, detail="A seller payout is already recorded for this deal")
             seller_raw = normalise_ton_address(seller_wallet["address"])
+            payout_reservation = conn.execute(
+                """SELECT payload_sha256, actions_payload_hash, expiration_date,
+                          seller_wallet, amount_nano, treasury, created_by, created_at
+                   FROM marketplace_multisig_payout_reservations
+                   WHERE deal_id=?""",
+                (deal_id,),
+            ).fetchone()
+            if payout_reservation is None:
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="A prepared multisig payout reservation is required before confirming a TON seller payout")
+            try:
+                reserved_seller = normalise_ton_address(str(payout_reservation["seller_wallet"]))
+                reserved_treasury = normalise_ton_address(str(payout_reservation["treasury"]))
+                reserved_nano = int(payout_reservation["amount_nano"])
+                reservation_expiry = int(payout_reservation["expiration_date"])
+                reservation_created = int(payout_reservation["created_at"])
+            except Exception as exc:
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Stored multisig payout reservation is invalid") from exc
+            expected_payable_nano = int(Decimal(payable_amount) * Decimal(1_000_000_000))
+            if (
+                reserved_seller != seller_raw
+                or reserved_treasury != treasury_raw
+                or reserved_nano != expected_payable_nano
+                or expected_payable_nano <= 0
+                or not payout_reservation["payload_sha256"]
+                or not payout_reservation["actions_payload_hash"]
+                or not payout_reservation["created_by"]
+            ):
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Prepared multisig payout does not match the verified seller, treasury and ledger payable")
             conn.commit()
 
         await _require_ton_multisig_2_of_3(treasury_raw)
@@ -2361,9 +2392,11 @@ def create_marketplace_offers_router(
                 payout_utime = int(transaction.get("utime") or 0)
             except (TypeError, ValueError, OverflowError):
                 payout_utime = 0
-            if payout_utime < payout_eligible_after or payout_utime > int(time.time()) + 60:
-                raise HTTPException(status_code=409, detail="TON payout transaction must be mined after this deal's seller credit is recorded")
+            if payout_utime < max(payout_eligible_after, reservation_created) or payout_utime > reservation_expiry:
+                raise HTTPException(status_code=409, detail="TON payout transaction must be mined after seller credit and before the prepared multisig order expires")
             expected_nano = int(Decimal(payable_amount) * Decimal(1_000_000_000))
+            if expected_nano != reserved_nano:
+                raise HTTPException(status_code=409, detail="Verified payout amount no longer matches the prepared multisig order")
             paid = False
             for message in transaction.get("out_msgs", []) if isinstance(transaction.get("out_msgs"), list) else []:
                 if not isinstance(message, dict) or message.get("bounced") is True:
@@ -2393,6 +2426,25 @@ def create_marketplace_offers_router(
             if locked is None or locked["status"] != "completed":
                 conn.rollback()
                 raise HTTPException(status_code=409, detail="Deal state changed during payout verification")
+            locked_reservation = conn.execute(
+                """SELECT payload_sha256, actions_payload_hash, expiration_date,
+                          seller_wallet, amount_nano, treasury, created_by, created_at
+                   FROM marketplace_multisig_payout_reservations
+                   WHERE deal_id=?""",
+                (deal_id,),
+            ).fetchone()
+            if (
+                locked_reservation is None
+                or locked_reservation["payload_sha256"] != payout_reservation["payload_sha256"]
+                or locked_reservation["actions_payload_hash"] != payout_reservation["actions_payload_hash"]
+                or int(locked_reservation["expiration_date"]) != reservation_expiry
+                or int(locked_reservation["amount_nano"]) != reserved_nano
+                or str(locked_reservation["seller_wallet"]) != str(payout_reservation["seller_wallet"])
+                or str(locked_reservation["treasury"]) != str(payout_reservation["treasury"])
+                or str(locked_reservation["created_by"]) != str(payout_reservation["created_by"])
+            ):
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Prepared multisig payout reservation changed during TON verification")
             prior = conn.execute(
                 """SELECT event_data FROM marketplace_escrow_events
                    WHERE deal_id=? AND event_type='payout_released' LIMIT 1""",
