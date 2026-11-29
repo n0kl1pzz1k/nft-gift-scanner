@@ -445,7 +445,7 @@ def expire_unpaid_marketplace_deals(
                WHERE d.status IN ('payment_not_enabled', 'awaiting_payment', 'payment_pending')
                  AND COALESCE(
                      (SELECT MAX(pi.expires_at) FROM marketplace_payment_intents pi
-                      WHERE pi.deal_id = d.id AND pi.status IN ('created', 'pending')),
+                      WHERE pi.deal_id = d.id),
                      d.created_at + ?
                  ) <= ?
                ORDER BY d.created_at ASC, d.id ASC
