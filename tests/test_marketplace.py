@@ -20,6 +20,8 @@ from marketplace_stars import confirm_stars_payment, validate_stars_pre_checkout
 from marketplace_offers import escalate_stalled_paid_deals
 from ton_nft_inventory import build_nft_transfer_payload, normalise_ton_address
 from telegram_business_gift_inventory import TelegramBusinessGiftInventoryError
+from gram_deposits import initialize_gram_deposit_schema
+from gram_withdrawals import initialize_gram_withdrawal_schema
 
 
 class SharedMarketplaceTests(unittest.TestCase):
@@ -32,6 +34,9 @@ class SharedMarketplaceTests(unittest.TestCase):
         marketplace.init_marketplace_db()
         marketplace_offers.init_marketplace_offers_db()
         api.init_ton_connect_db()
+        with marketplace._db() as connection:
+            initialize_gram_deposit_schema(connection)
+            initialize_gram_withdrawal_schema(connection)
         self.auth_patch = patch.object(
             api,
             "_verify_telegram_init_data",
@@ -1560,6 +1565,9 @@ class SharedMarketplaceTests(unittest.TestCase):
         marketplace.init_marketplace_db()
         marketplace_offers.init_marketplace_offers_db()
         api.init_ton_connect_db()
+        with marketplace._db() as connection:
+            initialize_gram_deposit_schema(connection)
+            initialize_gram_withdrawal_schema(connection)
 
         with marketplace._db() as connection:
             violations = connection.execute("PRAGMA foreign_key_check").fetchall()

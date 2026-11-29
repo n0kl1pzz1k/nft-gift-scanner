@@ -198,6 +198,8 @@ def test_postgres_runtime_smoke_initializes_auth_assets_listing_and_readiness():
     from marketplace import create_marketplace_router
     from marketplace_offers import create_marketplace_offers_router
     from ton_connect import init_ton_connect_db
+    from gram_deposits import initialize_gram_deposit_schema
+    from gram_withdrawals import initialize_gram_withdrawal_schema
 
     schema = "runtime_smoke_" + uuid.uuid4().hex[:10]
     with psycopg.connect(dsn, autocommit=True) as admin:
@@ -223,6 +225,9 @@ def test_postgres_runtime_smoke_initializes_auth_assets_listing_and_readiness():
             marketplace.init_marketplace_db()
             marketplace_offers.init_marketplace_offers_db()
             init_ton_connect_db()
+            with scoped_connection() as connection:
+                initialize_gram_deposit_schema(connection)
+                initialize_gram_withdrawal_schema(connection)
 
             user = marketplace.upsert_telegram_user({
                 "id": "123456789", "username": "postgres_smoke",
