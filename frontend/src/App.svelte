@@ -6,6 +6,7 @@
   import BottomNav from './lib/BottomNav.svelte';
   import TonWalletConnect from './lib/TonWalletConnect.svelte';
   import HassleSplash from './lib/HassleSplash.svelte';
+  import LegalCenter from './lib/LegalCenter.svelte';
 
   type VerifiedAsset = { id:string; source:string; external_asset_id:string; title:string; asset_type:'gift'|'username'|'number'; image_url:string; verified_at:number; active_listing_id:string|null; traits_json?:string };
   type MarketplaceOrder = {
@@ -2536,7 +2537,7 @@
 
 
     {#if notice}<div class="toast" role="status">{notice}<button onclick={()=>notice=''}>×</button></div>{/if}
-    <footer class="footer"><span>✳ HASSLE NFT</span><span>Telegram NFT Gift Marketplace · n0kl1pzz1k</span><span>© 2026</span></footer>
+    <LegalCenter lang={lang} />
   </main>
 </div>
 
