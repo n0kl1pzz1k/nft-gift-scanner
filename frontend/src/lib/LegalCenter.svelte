@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { lang = 'ru' } = $props<{ lang?: string }>();
+  let { lang = 'ru' }: { lang?: string } = $props();
   let activeDoc = $state<number | null>(null);
 
   const ruDocs = [
@@ -121,7 +121,7 @@
 
 {#if activeDoc !== null}
   <div class="legal-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) activeDoc = null; }}>
-    <section class="legal-dialog" role="dialog" aria-modal="true" aria-labelledby="legal-title">
+    <div class="legal-dialog" role="dialog" aria-modal="true" aria-labelledby="legal-title" tabindex="-1">
       <header class="legal-dialog-head">
         <div><span class="legal-eyebrow">HASSLE NFT · LEGAL</span><h2 id="legal-title">{docs[activeDoc].title}</h2><p>{docs[activeDoc].subtitle}</p></div>
         <button class="legal-close" type="button" aria-label={lang === 'ru' ? 'Закрыть' : 'Close'} onclick={() => activeDoc = null}>×</button>
@@ -132,7 +132,7 @@
         {/each}
       </div>
       <div class="legal-dialog-foot"><span>{lang === 'ru' ? 'Редакция 1.0 · 30 ноября 2026' : 'Version 1.0 · 30 November 2026'}</span><button type="button" onclick={() => activeDoc = null}>{lang === 'ru' ? 'Понятно' : 'Done'}</button></div>
-    </section>
+    </div>
   </div>
 {/if}
 
