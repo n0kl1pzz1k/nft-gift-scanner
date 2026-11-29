@@ -192,11 +192,21 @@ def test_multisig_stage_cannot_release_hold_without_verified_order_expiry():
         conn, withdrawal_id=withdrawal["id"], new_status="awaiting_multisig",
         event_key="withdrawal-1:awaiting", now=1150,
     )
-    with pytest.raises(Exception, match="Invalid withdrawal transition"):
+    with pytest.raises(GramWithdrawalError, match="server-verified multisig order expiry"):
         transition_gram_withdrawal(
             conn, withdrawal_id=withdrawal["id"], new_status="failed",
             event_key="withdrawal-1:failed-before-expiry", now=1200,
         )
     assert _balance(conn, "user_balance", "10001") == 7
     assert _balance(conn, "user_withdrawal_hold", withdrawal["id"]) == Decimal('2.97')
+
+    failed = transition_gram_withdrawal(
+        conn, withdrawal_id=withdrawal["id"], new_status="failed",
+        event_key="withdrawal-1:verified-expiry", failure_code="multisig_order_expired",
+        multisig_failure_verified=True, now=1300,
+    )
+    assert failed["status"] == "failed"
+    assert _balance(conn, "user_balance", "10001") == 10
+    assert _balance(conn, "user_withdrawal_hold", withdrawal["id"]) == Decimal('0')
+    assert _balance(conn, "platform_fee_pending", withdrawal["id"]) == Decimal('0')
     conn.close()

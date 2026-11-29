@@ -237,11 +237,12 @@ def transition_gram_withdrawal(
     conn: Any, *, withdrawal_id: str, new_status: str, event_key: str,
     chain_tx_hash: str | None = None, chain_lt: str | None = None,
     failure_code: str | None = None, chain_confirmation_verified: bool = False,
-    chain_failure_verified: bool = False, now: int | None = None,
+    chain_failure_verified: bool = False, multisig_failure_verified: bool = False,
+    now: int | None = None,
 ) -> dict[str, Any]:
     transitions = {
         "queued": {"awaiting_multisig", "failed", "cancelled"},
-        "awaiting_multisig": {"submitted"},
+        "awaiting_multisig": {"submitted", "failed"},
         "submitted": {"confirmed", "failed"},
     }
     if new_status not in WITHDRAWAL_STATES:
@@ -277,6 +278,8 @@ def transition_gram_withdrawal(
                 credit_account=("external_chain", f"{row['network']}:{row['destination_address']}"),
                 debit_amount=amount, credit_amount=amount, now=timestamp,
             )
+        if new_status == "failed" and current == "awaiting_multisig" and not multisig_failure_verified:
+            raise GramWithdrawalError("Awaiting-multisig withdrawal can only be released after server-verified multisig order expiry")
         if new_status == "failed" and current == "submitted" and not chain_failure_verified:
             raise GramWithdrawalError("Submitted withdrawal can only be released after server-verified chain failure")
         if new_status in {"failed", "cancelled"}:
