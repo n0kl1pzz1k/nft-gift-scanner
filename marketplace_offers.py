@@ -3487,8 +3487,16 @@ def create_marketplace_offers_router(
                 raise HTTPException(status_code=404, detail="Payment request not found")
             if intent["status"] == "confirmed":
                 return {"deal_id": deal_id, "status": "paid", "currency": "TON", "idempotent_replay": True}
-            if intent["status"] != "pending" or int(intent["expires_at"]) <= int(time.time()):
-                raise HTTPException(status_code=409, detail="TON payment request is not active")
+            try:
+                confirmation_grace = int(os.getenv("HASSLE_PAYMENT_CONFIRMATION_GRACE_SECONDS", "900"))
+            except ValueError:
+                confirmation_grace = 900
+            confirmation_grace = max(60, min(confirmation_grace, 3600))
+            if (
+                intent["status"] != "pending"
+                or int(intent["expires_at"]) + confirmation_grace <= int(time.time())
+            ):
+                raise HTTPException(status_code=409, detail="TON payment request is not active or its confirmation window has closed")
             metadata = json.loads(intent["metadata_json"] or "{}")
         treasury = str(metadata["treasury"])
         buyer_wallet = str(metadata["buyer_wallet"])
