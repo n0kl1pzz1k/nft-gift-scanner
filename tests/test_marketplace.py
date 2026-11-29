@@ -2466,6 +2466,46 @@ class SharedMarketplaceTests(unittest.TestCase):
         self.assertEqual(unrelated.json()["total"], 0)
         self.assertEqual(unrelated.json()["items"], [])
 
+    def test_completed_historical_deal_does_not_block_new_offer_reservation(self):
+        seller_headers = {"X-Telegram-Init-Data": "user-a"}
+        buyer_headers = {"X-Telegram-Init-Data": "user-b"}
+        created = self.client.post(
+            "/api/marketplace/orders", headers=seller_headers,
+            json={"kind": "listing", "title": "Relistable Gift", "price": "2", "currency": "TON"},
+        )
+        self.assertEqual(created.status_code, 201, created.text)
+        order_id = created.json()["item"]["id"]
+
+        first_offer = self.client.post(
+            "/api/marketplace/offers", headers=buyer_headers,
+            json={"order_id": order_id, "amount": "1.8"},
+        )
+        self.assertEqual(first_offer.status_code, 201, first_offer.text)
+        first_accept = self.client.patch(
+            f"/api/marketplace/offers/{first_offer.json()['item']['id']}",
+            headers=seller_headers, json={"action": "accept"},
+        )
+        self.assertEqual(first_accept.status_code, 200, first_accept.text)
+
+        # Simulate a legitimately completed deal followed by a relisted asset.
+        with marketplace._db() as conn:
+            conn.execute("UPDATE marketplace_deals SET status='completed' WHERE id=?", (first_accept.json()["deal_id"],))
+            conn.execute("UPDATE marketplace_orders SET status='active' WHERE id=?", (order_id,))
+            conn.commit()
+
+        second_offer = self.client.post(
+            "/api/marketplace/offers", headers=buyer_headers,
+            json={"order_id": order_id, "amount": "1.9"},
+        )
+        self.assertEqual(second_offer.status_code, 201, second_offer.text)
+        second_accept = self.client.patch(
+            f"/api/marketplace/offers/{second_offer.json()['item']['id']}",
+            headers=seller_headers, json={"action": "accept"},
+        )
+        self.assertEqual(second_accept.status_code, 200, second_accept.text)
+        self.assertTrue(second_accept.json()["reservation_created"])
+        self.assertNotEqual(first_accept.json()["deal_id"], second_accept.json()["deal_id"])
+
     def test_accepting_offer_creates_an_unpaid_reservation_and_private_deal_history(self):
         seller_headers = {"X-Telegram-Init-Data": "user-a"}
         buyer_headers = {"X-Telegram-Init-Data": "user-b"}
