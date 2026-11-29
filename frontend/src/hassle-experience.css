@@ -455,3 +455,40 @@ button:not(:disabled):active{transform:translateY(1px)!important}
   .offer-unavailable-state{animation:hx-state-in .22s ease-out both}
   @keyframes hx-state-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
 }
+
+
+/* Four primary destinations: keep the mobile navigation evenly balanced. */
+@media (max-width: 900px) {
+  .mobile-nav {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    padding-left: max(8px, env(safe-area-inset-left)) !important;
+    padding-right: max(8px, env(safe-area-inset-right)) !important;
+  }
+  .mobile-nav button {
+    min-width: 0 !important;
+    min-height: 58px !important;
+    display: grid !important;
+    place-content: center !important;
+    justify-items: center !important;
+    gap: 5px !important;
+  }
+  .mobile-nav .nav-icon {
+    display: grid !important;
+    place-items: center !important;
+    width: 22px !important;
+    height: 22px !important;
+  }
+  .mobile-nav .nav-icon svg {
+    display: block !important;
+    width: 21px !important;
+    height: 21px !important;
+  }
+  .mobile-nav button small {
+    max-width: 100% !important;
+    overflow: hidden !important;
+    text-overflow: ellipsis !important;
+    white-space: nowrap !important;
+    font-size: 10px !important;
+    line-height: 1.2 !important;
+  }
+}
