@@ -40,6 +40,7 @@ class ApiContractTests(unittest.TestCase):
                 "/api/marketplace/admin/treasury/orders",
                 "/api/marketplace/admin/treasury/orders/prepare",
                 "/api/marketplace/admin/treasury/orders/{order_seqno}/approve/prepare",
+                "/api/marketplace/admin/gram-withdrawals",
                 "/api/marketplace/admin/roles/me",
                 "/api/marketplace/admin/users",
                 "/api/marketplace/admin/users/{telegram_id}/revoke-sessions",

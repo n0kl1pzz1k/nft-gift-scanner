@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 import app
 import marketplace
 import marketplace_offers
+from gram_withdrawals import initialize_gram_withdrawal_schema
 
 
 class MarketplaceAdminConsoleTests(unittest.TestCase):
@@ -21,6 +22,8 @@ class MarketplaceAdminConsoleTests(unittest.TestCase):
         self.offers_db.start()
         marketplace.init_marketplace_db()
         marketplace_offers.init_marketplace_offers_db()
+        with marketplace._db() as conn:
+            initialize_gram_withdrawal_schema(conn)
         with marketplace._db() as conn:
             conn.execute(
                 """INSERT INTO telegram_users
@@ -63,6 +66,39 @@ class MarketplaceAdminConsoleTests(unittest.TestCase):
         ):
             result = self.client.get(path, headers=self.headers(self.admin_token))
             self.assertEqual(result.status_code, 200, f"{path}: {result.text}")
+
+    def test_gram_withdrawal_queue_is_read_only_and_finance_scoped(self):
+        now = int(time.time())
+        destination = "0:" + "11" * 32
+        with marketplace._db() as conn:
+            conn.execute(
+                """INSERT INTO gram_withdrawals
+                   (id,user_id,network,destination_address,amount_nano,fee_nano,
+                    payout_nano,status,idempotency_key,created_at,updated_at)
+                   VALUES ('gw_admin_1','9002','mainnet',?,1000000000,10000000,
+                           990000000,'queued','9002:admin-withdraw-1',?,?)""",
+                (destination, now, now),
+            )
+            conn.commit()
+
+        response = self.client.get(
+            "/api/marketplace/admin/gram-withdrawals?status=queued",
+            headers=self.headers(self.admin_token),
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(len(response.json()["items"]), 1)
+        item = response.json()["items"][0]
+        self.assertEqual(item["id"], "gw_admin_1")
+        self.assertEqual(item["destination_address"], destination)
+        self.assertEqual(item["amount_nano"], 1000000000)
+        self.assertEqual(item["payout_nano"], 990000000)
+
+        with patch.dict(os.environ, {"ADMIN_TELEGRAM_ROLES": "9001:moderator"}):
+            denied = self.client.get(
+                "/api/marketplace/admin/gram-withdrawals",
+                headers=self.headers(self.admin_token),
+            )
+        self.assertEqual(denied.status_code, 403)
 
     def test_treasury_status_is_read_only_and_fails_closed_without_config(self):
         with patch.dict(os.environ, {

@@ -578,6 +578,30 @@ def create_marketplace_admin_router(verify_admin):
             "note": "Review provider records before taking action. This queue does not execute refunds, payouts or transfers.",
         }
 
+    @router.get("/gram-withdrawals")
+    async def gram_withdrawals(
+        status: str = Query(
+            default="all",
+            pattern="^(all|queued|awaiting_multisig|submitted|confirmed|failed|cancelled)$",
+        ),
+        limit: int = Query(default=50, ge=1, le=100),
+        x_telegram_init_data: str | None = Header(default=None),
+    ):
+        """Read-only GRAM withdrawal queue for owner/finance administrators."""
+        admin_user(x_telegram_init_data, "treasury_read")
+        where = "" if status == "all" else " WHERE status=?"
+        values: list[object] = [] if status == "all" else [status]
+        with marketplace._db() as conn:
+            rows = conn.execute(
+                """SELECT id,user_id,network,destination_address,amount_nano,fee_nano,
+                          payout_nano,status,created_at,updated_at,submitted_at,
+                          confirmed_at,chain_tx_hash,chain_lt,failure_code
+                   FROM gram_withdrawals""" + where +
+                " ORDER BY created_at DESC LIMIT ?",
+                (*values, limit),
+            ).fetchall()
+        return {"items": [dict(row) for row in rows]}
+
     @router.get("/deals")
     async def deals(
         status: str = Query(default="disputed", pattern="^(disputed|all|awaiting_payment|paid|completed|cancelled)$"),

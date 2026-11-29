@@ -183,6 +183,7 @@
   let adminReconciliation = $state<{payments:Array<Record<string,unknown>>;transfers:Array<Record<string,unknown>>}>({payments:[],transfers:[]});
   let adminTreasury = $state<any>(null);
   let adminTreasuryOrders = $state<Array<Record<string,unknown>>>([]);
+  let adminGramWithdrawals = $state<Array<Record<string,unknown>>>([]);
   let treasuryPayoutDealId = $state('');
   let treasuryPayoutBusy = $state(false);
   let treasuryPreparedPayout = $state<Record<string,any> | null>(null);
@@ -1551,7 +1552,7 @@
       adminRole = String(roleData.role || 'owner');
       adminPermissions = Array.isArray(roleData.permissions) ? roleData.permissions as string[] : [];
       const can = (permission: string) => adminPermissions.includes(permission);
-      const [overview, reports, users, assets, reconciliation, disputes, audit, treasury, treasuryOrders] = await Promise.all([
+      const [overview, reports, users, assets, reconciliation, disputes, audit, treasury, treasuryOrders, gramWithdrawals] = await Promise.all([
         request('/api/marketplace/admin/overview'),
         can('reports') ? request('/api/marketplace/admin/reports?status=open&limit=50') : Promise.resolve({items:[]}),
         can('users_read') ? request('/api/marketplace/admin/users?limit=25') : Promise.resolve({items:[]}),
@@ -1561,9 +1562,11 @@
         (adminRole==='owner' || adminRole==='finance') ? request('/api/marketplace/admin/security-audit?limit=25') : Promise.resolve({items:[]}),
         can('treasury_read') ? request('/api/marketplace/admin/treasury') : Promise.resolve(null),
         can('treasury_read') ? request('/api/marketplace/admin/treasury/orders?limit=20') : Promise.resolve({items:[]}),
+        can('treasury_read') ? request('/api/marketplace/admin/gram-withdrawals?limit=50') : Promise.resolve({items:[]}),
       ]);
       adminTreasury = treasury;
       adminTreasuryOrders = Array.isArray(treasuryOrders.items) ? treasuryOrders.items as Array<Record<string,unknown>> : [];
+      adminGramWithdrawals = Array.isArray(gramWithdrawals.items) ? gramWithdrawals.items as Array<Record<string,unknown>> : [];
       adminOverview = overview as Record<string,number>;
       adminReports = Array.isArray(reports.items) ? reports.items as OrderReport[] : [];
       adminUsers = Array.isArray(users.items) ? users.items as Array<Record<string,unknown>> : [];
@@ -2285,6 +2288,23 @@
                 </div>
               {/each}
             {/if}
+          {/if}
+          <div class="notification-heading"><h3>{lang==='ru'?'Очередь выводов GRAM':'GRAM withdrawal queue'} · {adminGramWithdrawals.length}</h3></div>
+          {#if adminGramWithdrawals.length === 0}
+            <p class="muted-copy">{lang==='ru'?'Заявок на вывод пока нет.':'No GRAM withdrawal requests yet.'}</p>
+          {:else}
+            {#each adminGramWithdrawals as withdrawal (String(withdrawal.id))}
+              <div class="account-stat" aria-label={lang==='ru'?'Заявка на вывод GRAM':'GRAM withdrawal request'}>
+                <strong>{formatGramNano(withdrawal.amount_nano)} GRAM · {String(withdrawal.status)}</strong>
+                <p>{lang==='ru'?'К выплате':'Net payout'}: {formatGramNano(withdrawal.payout_nano)} GRAM · {lang==='ru'?'Комиссия':'Fee'}: {formatGramNano(withdrawal.fee_nano)} GRAM</p>
+                <small>{lang==='ru'?'Получатель':'Destination'}: {String(withdrawal.destination_address)}</small>
+                <small>{lang==='ru'?'Пользователь':'User'}: {String(withdrawal.user_id)} · {String(withdrawal.network)}</small>
+                <small>{String(withdrawal.id)} · {new Date(Number(withdrawal.created_at) * 1000).toLocaleString()}</small>
+                {#if withdrawal.chain_tx_hash}
+                  <small>TX: {String(withdrawal.chain_tx_hash)} · LT: {String(withdrawal.chain_lt || '—')}</small>
+                {/if}
+              </div>
+            {/each}
           {/if}
           {/if}
           {#if adminPermissions.includes('users_read')}
