@@ -56,7 +56,11 @@ class ApiContractTests(unittest.TestCase):
                 "/api/marketplace/admin/deals/{deal_id}/execute-ton-seller-payout",
             },
         )
-        self.assertFalse(any("balance" in path or "withdraw" in path for path in admin_paths))
+        self.assertFalse(any("balance" in path for path in admin_paths))
+        self.assertEqual(
+            {path for path in admin_paths if "withdraw" in path},
+            {"/api/marketplace/admin/gram-withdrawals"},
+        )
         self.assertFalse(any("wallet" in path for path in admin_paths))
 
     def test_readiness_requires_payment_ledger_escrow_and_dispute_schema(self):
