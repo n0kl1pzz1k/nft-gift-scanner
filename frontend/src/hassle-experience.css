@@ -379,14 +379,8 @@ button:not(:disabled):active{transform:translateY(1px)!important}
     transition: transform 220ms cubic-bezier(.2,.75,.25,1);
   }
 
-  .asset-card {
-    animation: hassle-card-enter 320ms cubic-bezier(.2,.75,.25,1) both;
-  }
-  .asset-grid .asset-card:nth-child(2) { animation-delay: 35ms; }
-  .asset-grid .asset-card:nth-child(3) { animation-delay: 70ms; }
-  .asset-grid .asset-card:nth-child(4) { animation-delay: 105ms; }
-  .asset-grid .asset-card:nth-child(5) { animation-delay: 140ms; }
-  .asset-grid .asset-card:nth-child(6) { animation-delay: 175ms; }
+  /* AssetCard already owns its Svelte fade transition.
+     Avoid a second CSS opacity animation competing with that transition. */
 
   .modal-backdrop {
     animation: hassle-backdrop-in 150ms ease-out both;
