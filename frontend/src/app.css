@@ -1542,3 +1542,19 @@ button:disabled{cursor:not-allowed!important;filter:saturate(.55)!important;opac
   .hassle-sheet-backdrop{padding-left:12px;padding-right:12px}
   .hassle-info-sheet,.sell-modal,.gift-modal{max-height:calc(100dvh - 112px - env(safe-area-inset-top) - env(safe-area-inset-bottom));}
 }
+
+/* Respect the OS-level reduced-motion preference across Svelte transitions too.
+   Component-local rules cannot reliably override generated transition keyframes. */
+@media (prefers-reduced-motion: reduce) {
+  html:focus-within {
+    scroll-behavior: auto !important;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
