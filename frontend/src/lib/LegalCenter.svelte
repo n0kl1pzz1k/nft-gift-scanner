@@ -48,9 +48,10 @@
       ['5. Самостоятельная оценка', 'Проверяйте происхождение актива, условия сделки и риски самостоятельно. Не инвестируйте средства, потерю которых не можете себе позволить.']
     ]},
     { title: 'Поддержка и контакты', subtitle: 'Куда обращаться за помощью', sections: [
-      ['1. Обращения', 'По вопросам аккаунта, объявлений, платежей, передачи активов, жалоб и удаления данных используйте официальный канал поддержки HASSLE NFT, указанный в Telegram-боте или интерфейсе приложения.'],
-      ['2. Что приложить', 'Укажите Telegram username или ID, если это необходимо, идентификатор объявления или сделки, краткое описание проблемы и ссылку на публичную транзакцию при наличии. Не отправляйте секреты кошелька.'],
-      ['3. Безопасность', 'Поддержка не просит сообщать пароль, код входа Telegram, seed-фразу или приватный ключ. Игнорируйте подобные запросы от неизвестных лиц.']
+      ['1. Связь с поддержкой', 'Временный официальный контакт поддержки HASSLE NFT: @n0kl1pzz1k. Напишите по вопросам аккаунта, объявлений, офферов, платежей, передачи активов, жалоб и удаления данных. Открыть чат: https://t.me/n0kl1pzz1k.'],
+      ['2. Что указать в обращении', 'Кратко опишите проблему и приложите Telegram username, если он нужен для поиска аккаунта, ID объявления или сделки, а также ссылку на публичную транзакцию при наличии. Не отправляйте секреты кошелька и коды входа.'],
+      ['3. Будущая поддержка внутри маркета', 'Сейчас обращения обрабатываются через @n0kl1pzz1k. В планах отдельный AI-ассистент поддержки прямо внутри HASSLE NFT: он поможет с навигацией, типовыми вопросами и статусами обращений. Пока ассистент не запущен, используйте указанный контакт.'],
+      ['4. Защита от подделок', 'Поддержка никогда не попросит пароль, код входа Telegram, seed-фразу или приватный ключ. Проверяйте username: @n0kl1pzz1k. Не доверяйте аккаунтам с похожими именами.']
     ]}
   ];
 
@@ -110,7 +111,7 @@
 </script>
 
 <footer class="legal-footer">
-  <div class="legal-brand"><span>✳ HASSLE NFT</span><small>Telegram NFT Gift Marketplace · n0kl1pzz1k</small></div>
+  <div class="legal-brand"><div class="legal-brand-mark"><img src="/brand/hassle-mark.webp" alt="HASSLE NFT logo" /><span>HASSLE NFT</span></div><small>Telegram NFT Gift Marketplace · n0kl1pzz1k</small></div>
   <div class="legal-links">
     {#each docs as doc, i}
       <button type="button" onclick={() => activeDoc = i}>{doc.title}<span>↗</span></button>
@@ -123,7 +124,7 @@
   <div class="legal-backdrop" role="presentation" onclick={(event) => { if (event.target === event.currentTarget) activeDoc = null; }}>
     <div class="legal-dialog" role="dialog" aria-modal="true" aria-labelledby="legal-title" tabindex="-1">
       <header class="legal-dialog-head">
-        <div><span class="legal-eyebrow">HASSLE NFT · LEGAL</span><h2 id="legal-title">{docs[activeDoc].title}</h2><p>{docs[activeDoc].subtitle}</p></div>
+        <div><span class="legal-eyebrow"><img src="/brand/hassle-mark.webp" alt="" /> HASSLE NFT · LEGAL</span><h2 id="legal-title">{docs[activeDoc].title}</h2><p>{docs[activeDoc].subtitle}</p></div>
         <button class="legal-close" type="button" aria-label={lang === 'ru' ? 'Закрыть' : 'Close'} onclick={() => activeDoc = null}>×</button>
       </header>
       <div class="legal-content">
@@ -137,21 +138,21 @@
 {/if}
 
 <style>
-  .legal-footer{margin:34px 0 112px;padding:22px 18px 18px;border:1px solid rgba(143,174,220,.13);border-radius:22px;background:linear-gradient(145deg,rgba(20,35,59,.72),rgba(10,18,31,.88));color:var(--text-primary,#f4f7ff)}
-  .legal-brand{display:flex;flex-direction:column;gap:5px;padding-bottom:17px;border-bottom:1px solid rgba(143,174,220,.12)}
-  .legal-brand span{font-size:14px;font-weight:850;letter-spacing:.12em}.legal-brand small,.legal-bottom{color:var(--text-muted,#8998ad);font-size:11px}
+  .legal-footer{margin:28px 0 104px;padding:18px 16px 14px;border:1px solid rgba(143,174,220,.10);border-radius:18px;background:rgba(14,25,42,.58);color:var(--text-primary,#f4f7ff)}
+  .legal-brand{display:flex;flex-direction:column;gap:6px;padding-bottom:13px;border-bottom:1px solid rgba(143,174,220,.10)}
+  .legal-brand-mark{display:flex;align-items:center;gap:9px}.legal-brand-mark img{width:23px;height:23px;object-fit:contain;border-radius:7px}.legal-brand-mark span{font-size:13px;font-weight:800;letter-spacing:.12em}.legal-brand small,.legal-bottom{color:var(--text-muted,#8998ad);font-size:10px}
   .legal-links{display:grid;grid-template-columns:1fr 1fr;gap:2px 16px;padding:13px 0}
   .legal-links button{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:10px 0;border:0;background:transparent;color:var(--text-secondary,#c0cbe0);font:inherit;font-size:12px;text-align:left;cursor:pointer}
   .legal-links button span{color:#6d91cb;font-size:15px}.legal-links button:active{color:#fff}
   .legal-bottom{display:flex;justify-content:space-between;gap:10px;padding-top:13px;border-top:1px solid rgba(143,174,220,.12)}
-  .legal-backdrop{position:fixed;z-index:10000;inset:0;display:flex;align-items:flex-end;justify-content:center;padding:12px;background:rgba(3,8,17,.76);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
-  .legal-dialog{display:flex;flex-direction:column;width:min(100%,620px);max-height:min(88dvh,850px);overflow:hidden;border:1px solid rgba(139,171,220,.22);border-radius:25px 25px 18px 18px;background:#0d1728;color:#f2f6ff;box-shadow:0 24px 90px rgba(0,0,0,.48);animation:legal-rise .22s ease-out}
-  .legal-dialog-head{position:relative;padding:23px 22px 18px;border-bottom:1px solid rgba(143,174,220,.13)}
-  .legal-eyebrow{font-size:9px;font-weight:800;letter-spacing:.2em;color:#83a9e7}.legal-dialog-head h2{max-width:85%;margin:8px 0 5px;font-size:21px;line-height:1.2;font-weight:800}.legal-dialog-head p{margin:0;color:#9eacc1;font-size:12px}
+  .legal-backdrop{position:fixed;z-index:10000;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(3,8,17,.54);backdrop-filter:blur(5px);-webkit-backdrop-filter:blur(5px)}
+  .legal-dialog{display:flex;flex-direction:column;width:min(100%,540px);max-height:min(78dvh,680px);overflow:hidden;border:1px solid rgba(139,171,220,.22);border-radius:19px;background:#0d1728;color:#f2f6ff;box-shadow:0 14px 48px rgba(0,0,0,.30);animation:legal-rise .22s ease-out}
+  .legal-dialog-head{position:relative;padding:17px 18px 14px;border-bottom:1px solid rgba(143,174,220,.10)}
+  .legal-eyebrow{display:flex;align-items:center;gap:6px;font-size:8px;font-weight:750;letter-spacing:.16em;color:#83a9e7}.legal-eyebrow img{width:15px;height:15px;object-fit:contain;border-radius:4px}.legal-dialog-head h2{max-width:85%;margin:8px 0 5px;font-size:18px;line-height:1.2;font-weight:780}.legal-dialog-head p{margin:0;color:#9eacc1;font-size:12px}
   .legal-close{position:absolute;top:17px;right:17px;width:36px;height:36px;border:1px solid rgba(143,174,220,.17);border-radius:50%;background:rgba(255,255,255,.05);color:#eaf1ff;font-size:24px;cursor:pointer}
-  .legal-content{overflow:auto;padding:4px 22px 24px;overscroll-behavior:contain}.legal-content article{padding-top:17px}.legal-content h3{margin:0 0 7px;font-size:13px;font-weight:750;color:#e7efff}.legal-content p{margin:0;color:#aebbd0;font-size:12px;line-height:1.65}
-  .legal-dialog-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 18px calc(13px + env(safe-area-inset-bottom));border-top:1px solid rgba(143,174,220,.13);background:#0d1728}.legal-dialog-foot span{font-size:10px;color:#8292aa}.legal-dialog-foot button{padding:10px 18px;border:0;border-radius:12px;background:#316fd0;color:white;font-size:12px;font-weight:750}
+  .legal-content{overflow:auto;padding:2px 18px 18px;overscroll-behavior:contain}.legal-content article{padding-top:14px}.legal-content h3{margin:0 0 6px;font-size:12px;font-weight:750;color:#e7efff}.legal-content p{margin:0;color:#aebbd0;font-size:11px;line-height:1.6;overflow-wrap:anywhere}
+  .legal-dialog-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid rgba(143,174,220,.10);background:#0d1728}.legal-dialog-foot span{font-size:9px;color:#8292aa}.legal-dialog-foot button{padding:8px 15px;border:0;border-radius:12px;background:#316fd0;color:white;font-size:12px;font-weight:750}
   @keyframes legal-rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
-  @media(max-width:420px){.legal-links{grid-template-columns:1fr}.legal-footer{padding:19px 15px}.legal-dialog-head h2{font-size:19px}}
+  @media(max-width:420px){.legal-links{grid-template-columns:1fr}.legal-footer{padding:16px 14px}.legal-backdrop{padding:14px}.legal-dialog{max-height:76dvh}.legal-dialog-head h2{font-size:17px}}
   @media(prefers-reduced-motion:reduce){.legal-dialog{animation:none}}
 </style>
