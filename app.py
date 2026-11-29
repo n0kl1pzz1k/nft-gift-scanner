@@ -732,7 +732,7 @@ async def _run_gram_deposit_indexer():
                             if before_lt:
                                 params["before_lt"] = before_lt
                             response = await client.get(
-                                f"{base_url}/v2/accounts/{treasury}/transactions",
+                                f"{base_url}/v2/blockchain/accounts/{treasury}/transactions",
                                 params=params,
                             )
                             response.raise_for_status()
