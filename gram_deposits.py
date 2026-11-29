@@ -169,7 +169,15 @@ def extract_incoming_transaction(transaction: dict[str, Any]) -> dict[str, Any] 
         return None
     if not recipient or amount_nano <= 0:
         return None
+    # TonAPI's current blockchain transaction schema nests decoded text
+    # under in_msg.message_content.decoded. Keep the older aliases too so
+    # provider schema changes do not silently strand valid deposits.
+    message_content = incoming.get("message_content")
+    if not isinstance(message_content, dict):
+        message_content = {}
     decoded = incoming.get("decoded_body")
+    if not isinstance(decoded, dict):
+        decoded = message_content.get("decoded")
     if not isinstance(decoded, dict):
         decoded = {}
     msg_data = incoming.get("msg_data")
@@ -178,7 +186,8 @@ def extract_incoming_transaction(transaction: dict[str, Any]) -> dict[str, Any] 
     memo = (
         incoming.get("comment") or incoming.get("message")
         or decoded.get("text") or decoded.get("comment")
-        or msg_data.get("text") or ""
+        or message_content.get("text") or message_content.get("message")
+        or msg_data.get("text") or msg_data.get("message") or ""
     )
     tx_hash = str(transaction.get("hash") or transaction.get("transaction_hash") or "").strip()
     tx_lt = str(transaction.get("lt") or transaction.get("logical_time") or "").strip()
