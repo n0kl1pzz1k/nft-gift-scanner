@@ -245,7 +245,7 @@ def init_marketplace_offers_db() -> None:
                 conn.execute("""
                     CREATE UNIQUE INDEX idx_marketplace_deals_one_open_reservation
                     ON marketplace_deals(order_id)
-                    WHERE status NOT IN ('cancelled', 'expired')
+                    WHERE status NOT IN ('cancelled', 'expired', 'completed')
                 """)
                 conn.commit()
             except Exception:
@@ -263,12 +263,13 @@ def init_marketplace_offers_db() -> None:
                                     'paid', 'delivery_pending', 'completed', 'disputed',
                                     'cancelled', 'expired'))"""
             )
+        conn.execute("DROP INDEX IF EXISTS idx_marketplace_deals_one_open_reservation")
         # Create this only after status exists: older schemas cannot parse a partial
         # index predicate that references a column they do not yet have.
         conn.execute("""
             CREATE UNIQUE INDEX IF NOT EXISTS idx_marketplace_deals_one_open_reservation
             ON marketplace_deals(order_id)
-            WHERE status NOT IN ('cancelled', 'expired')
+            WHERE status NOT IN ('cancelled', 'expired', 'completed')
         """)
 
         from marketplace_payments import initialize_sqlite_payment_schema
