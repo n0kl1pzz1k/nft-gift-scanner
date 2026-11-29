@@ -1808,6 +1808,7 @@
       signedIn = false;
       authToken = '';
       legalConsentAccepted = false;
+      legalConsentReady = false;
       legalConsentChecked = false;
       telegramOwnershipSnapshotComplete = false;
       lastOwnershipRefreshAt = 0;
