@@ -1315,6 +1315,81 @@ class SharedMarketplaceTests(unittest.TestCase):
         self.assertEqual(transactions, 1)
         self.assertEqual(entries, 2)
 
+    def test_ton_payment_accepts_transfer_mined_before_expiry_during_confirmation_grace(self):
+        deal_id, seller_wallet, buyer_wallet = self._create_ton_deal_with_verified_wallets()
+        treasury = "0:" + "aa" * 32
+        flags = {
+            "HASSLE_TON_CHECKOUT_ENABLED": "1",
+            "HASSLE_TON_CUSTODY_ACKNOWLEDGED": "1",
+            "HASSLE_TON_PAYOUT_MODE": "manual_multisig_2_of_3",
+            "HASSLE_TON_TREASURY_ADDRESS": treasury,
+            "TONAPI_TOKEN": "test-tonapi-token",
+            "HASSLE_PAYMENT_CONFIRMATION_GRACE_SECONDS": "900",
+            "PAYMENT_SUPPORT_CONTACT": "@hassle_support",
+        }
+        with patch.dict(os.environ, flags), patch(
+            "marketplace_offers._require_ton_multisig_2_of_3", new=AsyncMock(return_value=None),
+        ), patch(
+            "ton_nft_inventory.fetch_nft_owner",
+            new=AsyncMock(return_value={"owner_address": seller_wallet, "is_scam": False}),
+        ):
+            checkout = self.client.post(
+                f"/api/marketplace/deals/{deal_id}/ton-checkout",
+                headers={"X-Telegram-Init-Data": "user-b"},
+                json={"idempotency_key": "ton-confirmation-grace"},
+            )
+        self.assertEqual(checkout.status_code, 200, checkout.text)
+        memo = checkout.json()["memo"]
+        expires_at = int(checkout.json()["expires_at"])
+
+        class FakeTonResponse:
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return {"transactions": [{
+                    "hash": "ton-chain-transaction-mined-before-expiry",
+                    "success": True,
+                    "utime": expires_at - 5,
+                    "in_msg": {
+                        "source": buyer_wallet,
+                        "destination": treasury,
+                        "value": "9000000000",
+                        "decoded_body": {"text": memo},
+                    },
+                }]}
+
+        class FakeTonClient:
+            def __init__(self, **kwargs):
+                pass
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return False
+            async def get(self, url, headers):
+                return FakeTonResponse()
+
+        with patch.dict(os.environ, flags), patch("httpx.AsyncClient", FakeTonClient), patch(
+            "marketplace_offers.time.time", return_value=expires_at + 30,
+        ):
+            response = self.client.post(
+                f"/api/marketplace/deals/{deal_id}/ton-payment/confirm",
+                headers={"X-Telegram-Init-Data": "user-b"},
+                json={"idempotency_key": "ton-confirm-with-grace"},
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["status"], "paid")
+        with marketplace_offers._db() as conn:
+            intent = conn.execute(
+                "SELECT status FROM marketplace_payment_intents WHERE deal_id=? AND provider='ton'",
+                (deal_id,),
+            ).fetchone()
+            ledger = conn.execute(
+                "SELECT COUNT(*) FROM marketplace_ledger_transactions WHERE reference_id=?",
+                (deal_id,),
+            ).fetchone()[0]
+        self.assertEqual(intent["status"], "confirmed")
+        self.assertEqual(ledger, 1)
+
     def test_ton_payment_rejects_exact_transfer_after_invoice_expiry(self):
         deal_id, seller_wallet, buyer_wallet = self._create_ton_deal_with_verified_wallets()
         treasury = "0:" + "aa" * 32
