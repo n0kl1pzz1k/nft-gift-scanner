@@ -348,15 +348,20 @@ def _verify_telegram_init_data(init_data: str) -> dict:
 LEGAL_CONSENT_VERSION = os.getenv("HASSLE_LEGAL_CONSENT_VERSION", "2026-11-30-v1").strip()
 
 
-def _authenticate_telegram_credential(
-    credential: str, *, require_legal_consent: bool = True
-) -> dict:
+def _resolve_telegram_credential(credential: str) -> dict:
     """Resolve only an opaque server-issued session; raw initData is never an API credential."""
     if not credential or not credential.startswith("grs_"):
         raise HTTPException(status_code=401, detail="A server-issued Telegram session is required")
     user = get_telegram_session_user(credential)
     if user is None:
         raise HTTPException(status_code=401, detail="Telegram session expired; reopen the Mini App")
+    return user
+
+
+def _authenticate_telegram_credential(
+    credential: str, *, require_legal_consent: bool = True
+) -> dict:
+    user = _resolve_telegram_credential(credential)
     if require_legal_consent and marketplace.get_legal_consent(str(user["id"]), LEGAL_CONSENT_VERSION) is None:
         raise HTTPException(
             status_code=403,
@@ -719,9 +724,7 @@ async def _run_gram_deposit_indexer():
 
 @app.get("/api/legal/consent")
 async def legal_consent_status(x_telegram_init_data: str | None = Header(default=None)):
-    user = _authenticate_telegram_credential(
-        x_telegram_init_data or "", require_legal_consent=False
-    )
+    user = _resolve_telegram_credential(x_telegram_init_data or "")
     record = marketplace.get_legal_consent(str(user["id"]), LEGAL_CONSENT_VERSION)
     return {
         "required_version": LEGAL_CONSENT_VERSION,
@@ -760,7 +763,7 @@ async def legal_consent_accept(
 
 @app.get("/api/auth/me")
 async def telegram_me(x_telegram_init_data: str | None = Header(default=None)):
-    user = _authenticate_telegram_credential(x_telegram_init_data or "", require_legal_consent=False)
+    user = _resolve_telegram_credential(x_telegram_init_data or "")
     return {
         "authenticated": True,
         "is_admin": str(user["id"]) in _admin_ids(),
