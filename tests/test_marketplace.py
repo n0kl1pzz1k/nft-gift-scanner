@@ -1137,6 +1137,18 @@ class SharedMarketplaceTests(unittest.TestCase):
             async def get(self, url, headers):
                 return FakeBouncedResponse()
 
+        with marketplace_offers._db() as conn:
+            conn.execute(
+                """INSERT INTO marketplace_multisig_payout_reservations
+                   (deal_id, payload_sha256, actions_payload_hash, expiration_date,
+                    memo, seller_wallet, amount_nano, treasury, created_by, created_at)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (deal_id, "a"*64, "b"*64, int(time.time())+900,
+                 f"HASSLE NFT payout {deal_id}", seller_address, "9000000000",
+                 treasury, "202", int(time.time())-1),
+            )
+            conn.commit()
+
         payout_flags = {
             "ADMIN_TELEGRAM_IDS":"202,303",
             "TONAPI_TOKEN":"test-tonapi-token",
