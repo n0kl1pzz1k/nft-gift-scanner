@@ -623,8 +623,9 @@ def initialize_postgres_offer_schema(connection: Any) -> dict[str, Any]:
             amount TEXT NOT NULL, created_at BIGINT NOT NULL)""",
         "CREATE INDEX IF NOT EXISTS idx_marketplace_ledger_entries_transaction ON marketplace_ledger_entries(transaction_id, direction)",
         "CREATE UNIQUE INDEX IF NOT EXISTS idx_marketplace_ledger_entries_unique_account_direction ON marketplace_ledger_entries(transaction_id, account_type, account_id, direction)",
+        "DROP INDEX IF EXISTS idx_marketplace_deals_one_open_reservation",
         """CREATE UNIQUE INDEX IF NOT EXISTS idx_marketplace_deals_one_open_reservation
-            ON marketplace_deals(order_id) WHERE status NOT IN ('cancelled', 'expired')""",
+            ON marketplace_deals(order_id) WHERE status NOT IN ('cancelled', 'expired', 'completed')""",
     )
     for statement in statements:
         execute(statement)
