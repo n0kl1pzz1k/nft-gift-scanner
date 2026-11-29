@@ -1488,6 +1488,11 @@ def sync_telegram_gift_assets(*, owner_telegram_id: str,
     return registered
 
 
+def _ton_amount_has_valid_precision(value: Decimal) -> bool:
+    """TON values are denominated in nanoton; reject precision below 1 nanoton."""
+    return value.normalize().as_tuple().exponent >= -9
+
+
 def _verified_asset_actions_enabled() -> bool:
     """Listing mutations stay closed until TON Connect ownership verification is live."""
     return os.getenv("HASSLE_VERIFIED_ASSETS_ENABLED", "false").strip().lower() == "true"
@@ -2359,6 +2364,8 @@ def create_marketplace_router(
         _enforce_user_rate_limit(str(user["id"]), "create_order", 8)
         if payload.currency == "XTR" and payload.price != payload.price.to_integral_value():
             raise HTTPException(status_code=422, detail="Star listing prices must be whole numbers")
+        if payload.currency == "TON" and not _ton_amount_has_valid_precision(payload.price):
+            raise HTTPException(status_code=422, detail="TON prices support at most 9 decimal places")
         now = int(time.time())
         order_id = "gr-" + uuid.uuid4().hex[:16]
         owner_id = str(user["id"])
@@ -2549,6 +2556,9 @@ def create_marketplace_router(
             if row["currency"] == "XTR" and "price" in changes and changes["price"] != changes["price"].to_integral_value():
                 conn.rollback()
                 raise HTTPException(status_code=422, detail="Star listing prices must be whole numbers")
+            if row["currency"] == "TON" and "price" in changes and not _ton_amount_has_valid_precision(changes["price"]):
+                conn.rollback()
+                raise HTTPException(status_code=422, detail="TON prices support at most 9 decimal places")
             if "title" in changes and row["kind"] == "listing":
                 conn.rollback()
                 raise HTTPException(status_code=422, detail="Asset metadata is immutable and comes from the verified Telegram gift")
