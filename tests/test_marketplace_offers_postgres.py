@@ -254,6 +254,12 @@ def test_postgres_offer_schema_bootstrap_is_idempotent_and_creates_all_objects()
                 ).fetchall()
             }
             assert "idx_marketplace_deals_one_open_reservation" in indexes
+            index_definition = pg.execute(
+                """SELECT indexdef FROM pg_indexes
+                   WHERE schemaname=current_schema()
+                     AND indexname='idx_marketplace_deals_one_open_reservation'"""
+            ).fetchone()["indexdef"]
+            assert "completed" in index_definition
 
             # Simulate an installation whose escrow CHECK constraint predates
             # definitive Telegram Business transfer-rejection events.
