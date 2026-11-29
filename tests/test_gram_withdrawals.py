@@ -116,7 +116,7 @@ def test_confirmed_withdrawal_debits_reserved_net_only_after_chain_reference():
     submitted = transition_gram_withdrawal(
         conn, withdrawal_id=withdrawal["id"], new_status="submitted",
         event_key="withdrawal-1:submitted", chain_tx_hash="chain-hash",
-        chain_lt="123456", now=1200,
+        chain_lt="123456", chain_submission_verified=True, now=1200,
     )
     assert submitted["status"] == "submitted"
     confirmed = transition_gram_withdrawal(
@@ -139,6 +139,12 @@ def test_submitted_and_confirmed_states_require_chain_reference_and_valid_order(
         transition_gram_withdrawal(
             conn, withdrawal_id=withdrawal["id"], new_status="submitted",
             event_key="withdrawal-1:no-tx", now=1200,
+        )
+    with pytest.raises(GramWithdrawalError, match="server-verified multisig execution"):
+        transition_gram_withdrawal(
+            conn, withdrawal_id=withdrawal["id"], new_status="submitted",
+            event_key="withdrawal-1:unverified-submit", chain_tx_hash="forged-hash",
+            chain_lt="123456", now=1200,
         )
     with pytest.raises(Exception, match="Invalid withdrawal transition"):
         transition_gram_withdrawal(
@@ -168,7 +174,7 @@ def test_submitted_withdrawal_cannot_release_or_confirm_without_chain_observer_p
     transition_gram_withdrawal(
         conn, withdrawal_id=withdrawal["id"], new_status="submitted",
         event_key="withdrawal-1:submitted", chain_tx_hash="chain-hash",
-        chain_lt="123456", now=1200,
+        chain_lt="123456", chain_submission_verified=True, now=1200,
     )
     with pytest.raises(GramWithdrawalError, match="server-verified on-chain execution"):
         transition_gram_withdrawal(
