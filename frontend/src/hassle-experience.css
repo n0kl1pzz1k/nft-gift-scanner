@@ -492,3 +492,13 @@ button:not(:disabled):active{transform:translateY(1px)!important}
     line-height: 1.2 !important;
   }
 }
+
+
+/* iOS form ergonomics: preserve pinch zoom and prevent focus-triggered auto-zoom. */
+@media (max-width: 560px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
