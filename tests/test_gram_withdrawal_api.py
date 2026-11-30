@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 import app
 import marketplace
+import marketplace_offers
 from gram_withdrawals import initialize_gram_withdrawal_schema
 from marketplace_offers import init_marketplace_offers_db
 from marketplace_payments import initialize_sqlite_payment_schema, post_ledger_transaction
@@ -25,6 +26,10 @@ class GramWithdrawalApiTests(unittest.TestCase):
             marketplace, "DB_PATH", os.path.join(self.temp_dir.name, "withdrawals.sqlite3")
         )
         self.db_patch.start()
+        self.offers_db_patch = patch.object(
+            marketplace_offers, "DB_PATH", os.path.join(self.temp_dir.name, "withdrawals.sqlite3")
+        )
+        self.offers_db_patch.start()
         marketplace.init_marketplace_db()
         init_marketplace_offers_db()
         with marketplace._db() as conn:
@@ -51,6 +56,7 @@ class GramWithdrawalApiTests(unittest.TestCase):
 
     def tearDown(self):
         self.client.close()
+        self.offers_db_patch.stop()
         self.db_patch.stop()
         self.temp_dir.cleanup()
 
