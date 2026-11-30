@@ -205,12 +205,38 @@ def extract_incoming_transaction(transaction: dict[str, Any]) -> dict[str, Any] 
 
 
 def _canonical_address(value: str) -> str:
-    """Normalize friendly/raw TON address forms when the SDK helper is available."""
+    """Normalize raw and user-friendly TON addresses without SDK ambiguity."""
+    import base64
+    import re
+
+    address = str(value or "").strip()
+    raw_match = re.fullmatch(r"(-?\\d+):([0-9a-fA-F]{64})", address)
+    if raw_match:
+        return f"{int(raw_match.group(1))}:{raw_match.group(2).lower()}"
+
+    if not re.fullmatch(r"[A-Za-z0-9_-]{48}", address):
+        raise GramDepositError("Invalid TON address format")
     try:
-        from ton_nft_inventory import normalise_ton_address
-        return str(normalise_ton_address(value)).strip()
-    except Exception:
-        return str(value or "").strip()
+        decoded = base64.urlsafe_b64decode(address + "=" * (-len(address) % 4))
+    except Exception as exc:
+        raise GramDepositError("Invalid TON friendly address encoding") from exc
+    if len(decoded) != 36:
+        raise GramDepositError("Invalid TON friendly address length")
+
+    payload, checksum = decoded[:34], decoded[34:]
+    crc = 0
+    for byte in payload:
+        crc ^= byte << 8
+        for _ in range(8):
+            crc = ((crc << 1) ^ 0x1021) & 0xFFFF if crc & 0x8000 else (crc << 1) & 0xFFFF
+    if checksum != crc.to_bytes(2, "big"):
+        raise GramDepositError("Invalid TON friendly address checksum")
+
+    tag = payload[0] & 0x7F
+    if tag not in (0x11, 0x51):
+        raise GramDepositError("Unsupported TON friendly address tag")
+    workchain = int.from_bytes(payload[1:2], "big", signed=True)
+    return f"{workchain}:{payload[2:34].hex()}"
 
 
 def confirm_gram_deposit(
