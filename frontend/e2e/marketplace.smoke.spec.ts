@@ -124,6 +124,27 @@ test('authenticated profile opens on iPhone from a touch pointer event', async (
   await expect(page.locator('.profile-main')).toContainText('Test User');
 });
 
+test('GRAM balance stays compact inside the profile card on narrow iPhone widths', async ({ page }) => {
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 844 });
+    await stubTelegramAndApi(page, true);
+    await page.goto('/');
+    await expect(page.locator('.market-app')).toHaveAttribute('data-auth-state', 'authenticated', { timeout: 15000 });
+    await page.locator('.mobile-nav button[data-nav-id="profile"]').click();
+    const profile = page.locator('.profile-main');
+    const balance = profile.locator('.profile-balance-chip');
+    await expect(balance).toBeVisible();
+    await expect(profile.locator('.gram-profile-card')).toHaveCount(0);
+    const boxes = await Promise.all([profile.boundingBox(), balance.boundingBox()]);
+    expect(boxes[0]).not.toBeNull();
+    expect(boxes[1]).not.toBeNull();
+    expect(boxes[1]!.x + boxes[1]!.width).toBeLessThanOrEqual(boxes[0]!.x + boxes[0]!.width + 1);
+    expect(boxes[1]!.height).toBeLessThan(48);
+    const pageWidth = await page.evaluate(() => document.documentElement.scrollWidth);
+    expect(pageWidth).toBeLessThanOrEqual(width);
+  }
+});
+
 test('HASSLE brand artwork is loaded in the Mini App', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await stubTelegramAndApi(page);
