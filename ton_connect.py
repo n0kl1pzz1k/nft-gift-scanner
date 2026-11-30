@@ -354,7 +354,7 @@ def consume_challenge_and_link_wallet(
         if updated.rowcount != 1:
             conn.rollback()
             return False
-        conn.execute(
+        result = conn.execute(
             """INSERT INTO verified_wallets
                (network, address, telegram_id, public_key, state_init_hash, created_at, last_verified_at, revoked_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, NULL)
