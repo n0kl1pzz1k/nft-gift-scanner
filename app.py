@@ -497,6 +497,30 @@ def _gram_deposit_configuration() -> tuple[str, str]:
     return treasury, network
 
 
+async def _gram_treasury_has_live_multisig(treasury: str, network: str) -> bool:
+    """Fail closed unless deposits target the deployed, pinned HASSLE 2-of-3 treasury."""
+    if (
+        network != "mainnet"
+        or os.getenv("HASSLE_TON_PAYOUT_MODE", "").strip() != "manual_multisig_2_of_3"
+    ):
+        return False
+    expected = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
+    if not expected:
+        return False
+    try:
+        from ton_multisig import _raw_address, fetch_ton_multisig_config, is_two_of_three_multisig
+        if _raw_address(treasury) != _raw_address(expected):
+            return False
+        config = await fetch_ton_multisig_config(expected)
+        return is_two_of_three_multisig(config, expected)
+    except Exception:
+        logging.getLogger("hassle_nft.gram").warning(
+            "GRAM deposit treasury verification failed; new deposit intent rejected",
+            exc_info=True,
+        )
+        return False
+
+
 @app.post("/api/payments/gram/deposits")
 async def create_gram_deposit(
     payload: GramDepositCreateRequest,
@@ -506,6 +530,11 @@ async def create_gram_deposit(
     user_id = str(user["id"])
     _enforce_user_rate_limit(user_id, "gram_deposit_create", 8, 3600)
     treasury, network = _gram_deposit_configuration()
+    if not await _gram_treasury_has_live_multisig(treasury, network):
+        raise HTTPException(
+            status_code=503,
+            detail="Deposits are paused until the live Mainnet 2-of-3 treasury is verified; no deposit request was created",
+        )
     from decimal import Decimal, InvalidOperation
     try:
         minimum_usd = Decimal(os.getenv("HASSLE_GRAM_DEPOSIT_MIN_USD", "0.001"))
