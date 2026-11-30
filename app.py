@@ -709,7 +709,7 @@ async def _run_gram_deposit_indexer():
     last_scan_log_at = 0
     checkout_enabled = os.getenv("HASSLE_TON_CHECKOUT_ENABLED", "").strip() == "1"
     token_configured = bool(os.getenv("TONAPI_TOKEN", "").strip())
-    logging.getLogger("hassle_nft.gram").info(
+    logging.getLogger("hassle_nft.gram").warning(
         "GRAM deposit indexer startup checkout_enabled=%s tonapi_token_configured=%s",
         checkout_enabled, token_configured,
     )
@@ -784,12 +784,12 @@ async def _run_gram_deposit_indexer():
                                 break
                             before_lt = str(oldest_lt)
                     if processed:
-                        logging.getLogger("hassle_nft.gram").info(
+                        logging.getLogger("hassle_nft.gram").warning(
                             "confirmed_gram_deposits=%s", processed
                         )
                     now = int(time.time())
                     if now - last_scan_log_at >= 60:
-                        logging.getLogger("hassle_nft.gram").info(
+                        logging.getLogger("hassle_nft.gram").warning(
                             "GRAM deposit indexer scan pending=%s scanned=%s incoming=%s "
                             "decoded_comments=%s hassle_memos=%s confirmed=%s",
                             len(pending), scanned_transactions, incoming_messages,
@@ -797,7 +797,7 @@ async def _run_gram_deposit_indexer():
                         )
                         last_scan_log_at = now
                 elif int(time.time()) - last_scan_log_at >= 60:
-                    logging.getLogger("hassle_nft.gram").info(
+                    logging.getLogger("hassle_nft.gram").warning(
                         "GRAM deposit indexer scan pending=0 scanned=0 incoming=0 "
                         "decoded_comments=0 hassle_memos=0 confirmed=0"
                     )
