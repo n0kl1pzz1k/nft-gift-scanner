@@ -88,11 +88,6 @@ def initialize_gram_deposit_schema(conn: Any) -> None:
             FOREIGN KEY(deposit_id) REFERENCES gram_deposit_intents(id)
         )
     """)
-    conn.execute("""
-        CREATE INDEX IF NOT EXISTS idx_gram_deposit_chain_events_deposit
-        ON gram_deposit_chain_events(deposit_id)
-    """)
-
 
 def create_gram_deposit_intent(
     conn: Any, *, user_id: str, treasury_address: str, amount_gram: Any,
