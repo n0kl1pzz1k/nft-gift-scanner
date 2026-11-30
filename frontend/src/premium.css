@@ -232,3 +232,30 @@ button:disabled{filter:saturate(.55)!important;cursor:not-allowed!important}
 .gram-withdraw-history>div{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;font-size:10px!important;color:#9eafbf!important}
 .gram-withdraw-history button{padding:5px 8px!important;border:1px solid rgba(255,128,128,.2)!important;border-radius:8px!important;background:rgba(255,100,100,.08)!important;color:#ffaaaa!important;font-size:10px!important}
 @media(max-width:560px){.profile-main{gap:10px!important}.profile-balance-chip{min-width:0!important;max-width:none!important;padding:8px 9px!important;gap:7px!important}.profile-balance-token{width:28px!important;height:28px!important;flex-basis:28px!important}.profile-balance-values strong{font-size:10px!important}.profile-balance-values small{font-size:8px!important}.profile-main .telegram-verified-state{margin-left:auto!important}.profile-main .profile-balance-chip{margin-left:auto!important}}
+
+/* Keep the GRAM balance INSIDE the identity card, never as a second card. */
+.profile-main{display:grid!important;grid-template-columns:58px minmax(0,1fr) auto!important;grid-template-rows:auto auto!important;align-items:center!important;column-gap:14px!important;row-gap:5px!important;flex-wrap:nowrap!important}
+.profile-main>.profile-avatar{grid-column:1!important;grid-row:1 / span 2!important;align-self:center!important}
+.profile-main>div:nth-child(2){grid-column:2!important;grid-row:1!important;min-width:0!important}
+.profile-main>.telegram-verified-state,.profile-main>.publish-button{grid-column:2!important;grid-row:2!important;justify-self:start!important;margin:0!important}
+.profile-main>.profile-balance-chip{grid-column:3!important;grid-row:1 / span 2!important;justify-self:end!important;align-self:center!important;margin:0!important;min-width:116px!important;max-width:132px!important;padding:8px 9px!important;gap:7px!important}
+.profile-main .profile-balance-token{width:27px!important;height:27px!important;flex:0 0 27px!important}
+.profile-main .profile-balance-values strong{font-size:11px!important}
+.profile-main .profile-balance-values small{font-size:8px!important}
+.profile-main .profile-balance-chevron{font-size:16px!important}
+.profile-layout>.gram-profile-card{display:none!important}
+@media(max-width:560px){
+ .profile-main{grid-template-columns:44px minmax(0,1fr) auto!important;column-gap:9px!important;row-gap:4px!important;padding:12px!important}
+ .profile-main>.profile-avatar{width:44px!important;height:44px!important;flex-basis:44px!important;border-radius:13px!important}
+ .profile-main>.profile-balance-chip{min-width:104px!important;max-width:116px!important;padding:7px 7px!important;gap:5px!important}
+ .profile-main .profile-balance-token{width:23px!important;height:23px!important;flex-basis:23px!important}
+ .profile-main .profile-balance-values strong{font-size:10px!important}
+ .profile-main .profile-balance-values small{font-size:7px!important}
+ .profile-main h2{font-size:14px!important}
+ .profile-main p{font-size:9px!important}
+}
+@media(max-width:360px){
+ .profile-main{grid-template-columns:38px minmax(0,1fr) auto!important;column-gap:7px!important;padding:10px!important}
+ .profile-main>.profile-avatar{width:38px!important;height:38px!important;flex-basis:38px!important}
+ .profile-main>.profile-balance-chip{min-width:96px!important;max-width:104px!important;padding:6px!important}
+}
