@@ -783,24 +783,45 @@ async def _run_gram_deposit_indexer():
                                             timestamp_before_expiry = (
                                                 int(extracted["utime"]) <= int(matched_intent["expires_at"])
                                             )
-                                            try:
-                                                recipient_canonical = _canonical_address(extracted["recipient_address"])
-                                                intent_canonical = _canonical_address(matched_intent["treasury_address"])
-                                                canonical_recipient_fp = hashlib.sha256(recipient_canonical.encode("utf-8")).hexdigest()[:12]
-                                                canonical_intent_fp = hashlib.sha256(intent_canonical.encode("utf-8")).hexdigest()[:12]
-                                                canonical_error = "none"
-                                            except Exception as address_error:
-                                                canonical_recipient_fp = "unavailable"
-                                                canonical_intent_fp = "unavailable"
-                                                canonical_error = type(address_error).__name__
+                                            def _address_diagnostic(value):
+                                                raw = str(value or "").strip()
+                                                try:
+                                                    canonical = _canonical_address(raw)
+                                                    fingerprint = hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:12]
+                                                    error = "none"
+                                                except Exception as address_error:
+                                                    fingerprint = "unavailable"
+                                                    error = type(address_error).__name__
+                                                return {
+                                                    "value_type": type(value).__name__,
+                                                    "length": len(raw),
+                                                    "friendly_shape": bool(re.fullmatch(r"[A-Za-z0-9_-]{48}", raw)),
+                                                    "raw_shape": bool(re.fullmatch(r"-?\\d+:[0-9a-fA-F]{64}", raw)),
+                                                    "has_whitespace": raw != str(value or ""),
+                                                    "fingerprint": fingerprint,
+                                                    "error": error,
+                                                }
+                                            recipient_diag = _address_diagnostic(extracted["recipient_address"])
+                                            intent_diag = _address_diagnostic(matched_intent["treasury_address"])
+                                            recipient_match = (
+                                                recipient_diag["error"] == "none"
+                                                and intent_diag["error"] == "none"
+                                                and recipient_diag["fingerprint"] == intent_diag["fingerprint"]
+                                            )
                                             logging.getLogger("hassle_nft.gram").warning(
                                                 "GRAM deposit match diagnostics recipient_match=%s "
                                                 "amount_match=%s timestamp_after_create=%s "
-                                                "timestamp_before_expiry=%s canonical_recipient_fp=%s "
-                                                "canonical_intent_fp=%s canonical_error=%s",
+                                                "timestamp_before_expiry=%s recipient_type=%s recipient_len=%s "
+                                                "recipient_friendly=%s recipient_raw=%s recipient_error=%s "
+                                                "intent_type=%s intent_len=%s intent_friendly=%s intent_raw=%s "
+                                                "intent_error=%s",
                                                 recipient_match, amount_match,
                                                 timestamp_after_create, timestamp_before_expiry,
-                                                canonical_recipient_fp, canonical_intent_fp, canonical_error,
+                                                recipient_diag["value_type"], recipient_diag["length"],
+                                                recipient_diag["friendly_shape"], recipient_diag["raw_shape"],
+                                                recipient_diag["error"], intent_diag["value_type"],
+                                                intent_diag["length"], intent_diag["friendly_shape"],
+                                                intent_diag["raw_shape"], intent_diag["error"],
                                             )
                                         else:
                                             logging.getLogger("hassle_nft.gram").warning(
