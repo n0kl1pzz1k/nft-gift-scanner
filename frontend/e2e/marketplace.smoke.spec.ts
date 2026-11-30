@@ -284,6 +284,12 @@ test('profile revalidates Telegram ownership and hides a gift no longer in the a
   await page.goto('/');
   await expect(page.locator('.market-app')).toHaveAttribute('data-auth-state', 'authenticated', { timeout: 15000 });
   await page.locator('.mobile-nav button[data-nav-id="profile"]').click();
+  const profileCard = page.locator('.profile-card.profile-main');
+  await expect(profileCard).toBeVisible();
+  await expect(profileCard.locator('.profile-side-tools .profile-balance-chip')).toBeVisible();
+  await expect(profileCard.locator('.profile-side-tools .profile-wallet-link')).toBeVisible();
+  await expect(page.locator('.profile-card.wallet-card')).toHaveCount(0);
+  await expect(page.locator('.profile-layout > .gram-profile-card')).toHaveCount(0);
   await expect(page.locator('.profile-inventory-card .profile-inventory-empty')).toContainText('Инвентарь пока пуст');
   await expect(page.locator('.profile-inventory-list')).toHaveCount(0);
   await expect(page.locator('.profile-inventory-card')).not.toContainText('Jolly Chimp #93222');
