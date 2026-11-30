@@ -212,3 +212,23 @@ button:disabled{filter:saturate(.55)!important;cursor:not-allowed!important}
 .market-currency-legend{display:inline-flex!important;align-items:center!important;gap:6px!important;color:#a8bdd1!important;font-weight:700!important}
 .market-currency-legend .gram-token-icon{width:15px!important;height:15px!important;filter:none!important}
 .market-currency-legend i{font-style:normal!important;color:#52667c!important}
+
+/* Compact account balance control */
+.profile-main{flex-wrap:wrap!important}
+.profile-balance-chip{display:flex!important;align-items:center!important;gap:9px!important;flex:0 0 auto!important;min-width:142px!important;max-width:190px!important;margin-left:auto!important;padding:10px 12px!important;border:1px solid rgba(48,161,245,.28)!important;border-radius:14px!important;background:linear-gradient(145deg,rgba(48,161,245,.14),rgba(17,29,43,.96))!important;color:#f3f8ff!important;text-align:left!important;box-shadow:inset 0 1px rgba(255,255,255,.06),0 8px 24px rgba(0,0,0,.16)!important}
+.profile-balance-token{display:grid!important;place-items:center!important;width:32px!important;height:32px!important;flex:0 0 32px!important;border-radius:10px!important;background:rgba(48,161,245,.15)!important}
+.profile-balance-values{display:grid!important;gap:3px!important;min-width:0!important}
+.profile-balance-values strong{font-size:12px!important;font-weight:850!important;white-space:nowrap!important}
+.profile-balance-values small{font-size:9px!important;color:#8ea8bf!important;white-space:nowrap!important}
+.profile-balance-chevron{margin-left:auto!important;color:#70c8ff!important;font-size:20px!important;line-height:1!important}
+.gram-menu-balance{display:block!important;margin:4px 0 18px!important;color:#e8f4ff!important;font-size:22px!important;text-align:center!important}
+.gram-menu-actions{display:grid!important;grid-template-columns:1fr 1fr!important;gap:10px!important}
+.gram-menu-actions button{display:flex!important;align-items:center!important;justify-content:center!important;gap:8px!important;min-height:50px!important;border:1px solid rgba(92,174,232,.22)!important;border-radius:13px!important;background:#172638!important;color:#eaf5ff!important;font-size:13px!important;font-weight:800!important}
+.gram-menu-actions button span{color:#79caff!important;font-size:17px!important}
+.gram-withdraw-available{display:block!important;margin:0 0 8px!important;color:#b8d8ef!important;font-size:12px!important}
+.gram-withdraw-footnote{display:block!important;margin-top:10px!important;color:#91a2b5!important;font-size:10px!important;line-height:1.5!important}
+.gram-withdraw-history{display:grid!important;gap:8px!important;margin-top:14px!important;padding-top:12px!important;border-top:1px solid var(--hx-line)!important}
+.gram-withdraw-history>strong{font-size:11px!important;color:#dbe9f5!important}
+.gram-withdraw-history>div{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:8px!important;font-size:10px!important;color:#9eafbf!important}
+.gram-withdraw-history button{padding:5px 8px!important;border:1px solid rgba(255,128,128,.2)!important;border-radius:8px!important;background:rgba(255,100,100,.08)!important;color:#ffaaaa!important;font-size:10px!important}
+@media(max-width:560px){.profile-main{gap:10px!important}.profile-balance-chip{min-width:0!important;max-width:none!important;padding:8px 9px!important;gap:7px!important}.profile-balance-token{width:28px!important;height:28px!important;flex-basis:28px!important}.profile-balance-values strong{font-size:10px!important}.profile-balance-values small{font-size:8px!important}.profile-main .telegram-verified-state{margin-left:auto!important}.profile-main .profile-balance-chip{margin-left:auto!important}}
