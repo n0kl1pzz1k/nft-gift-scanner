@@ -783,12 +783,19 @@ async def _run_gram_deposit_indexer():
                                             timestamp_before_expiry = (
                                                 int(extracted["utime"]) <= int(matched_intent["expires_at"])
                                             )
+                                            recipient_fp = hashlib.sha256(
+                                                str(extracted["recipient_address"]).encode("utf-8")
+                                            ).hexdigest()[:12]
+                                            intent_fp = hashlib.sha256(
+                                                str(matched_intent["treasury_address"]).encode("utf-8")
+                                            ).hexdigest()[:12]
                                             logging.getLogger("hassle_nft.gram").warning(
                                                 "GRAM deposit match diagnostics recipient_match=%s "
                                                 "amount_match=%s timestamp_after_create=%s "
-                                                "timestamp_before_expiry=%s",
+                                                "timestamp_before_expiry=%s recipient_fp=%s intent_treasury_fp=%s",
                                                 recipient_match, amount_match,
                                                 timestamp_after_create, timestamp_before_expiry,
+                                                recipient_fp, intent_fp,
                                             )
                                         else:
                                             logging.getLogger("hassle_nft.gram").warning(
