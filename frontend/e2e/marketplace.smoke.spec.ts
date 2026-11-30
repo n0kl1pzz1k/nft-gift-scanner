@@ -275,7 +275,8 @@ test('GRAM top-up sheet is minimal and validates the amount', async ({ page }) =
   await page.goto('/');
   await expect(page.locator('.market-app')).toHaveAttribute('data-auth-state', 'authenticated', { timeout: 15000 });
   await page.locator('.mobile-nav button[data-nav-id="profile"]').dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7, isPrimary: true, button: 0 });
-  await page.locator('.gram-profile-actions button').first().click();
+  await page.locator('.profile-balance-chip').click();
+  await page.locator('.gram-menu-actions button').first().click();
   const sheet = page.locator('.gram-action-sheet');
   await expect(sheet.locator('h2')).toHaveText('Пополнение GRAM');
   await expect(sheet.locator('input')).toHaveAttribute('placeholder', 'Сумма в GRAM');
@@ -301,7 +302,8 @@ test('GRAM top-up from the profile uses the Telegram session and sends it on the
   await page.goto('/');
   await expect(page.locator('#app')).toHaveAttribute('data-boot-state', 'ready');
   await page.locator('.mobile-nav button[data-nav-id="profile"]').click();
-  await page.getByRole('button', { name: /Пополнить|Deposit/ }).first().click();
+  await page.locator('.profile-balance-chip').click();
+  await page.locator('.gram-menu-actions button').first().click();
   await page.locator('#gram-deposit-amount').fill('0.02');
   await page.locator('.gram-action-sheet .sheet-primary').click();
   await expect.poll(() => deposits.length).toBe(1);
