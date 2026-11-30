@@ -8,6 +8,8 @@ from fastapi.testclient import TestClient
 
 import app
 import marketplace
+import marketplace_offers
+import ton_connect
 from gram_deposits import initialize_gram_deposit_schema
 
 
@@ -22,6 +24,14 @@ class GramDepositTreasuryApiTests(unittest.TestCase):
             marketplace, "DB_PATH", os.path.join(self.temp_dir.name, "deposits.sqlite3")
         )
         self.db_patch.start()
+        self.offers_db_patch = patch.object(
+            marketplace_offers, "DB_PATH", os.path.join(self.temp_dir.name, "deposits.sqlite3")
+        )
+        self.ton_db_patch = patch.object(
+            ton_connect, "DB_PATH", os.path.join(self.temp_dir.name, "deposits.sqlite3")
+        )
+        self.offers_db_patch.start()
+        self.ton_db_patch.start()
         marketplace.init_marketplace_db()
         with marketplace._db() as conn:
             initialize_gram_deposit_schema(conn)
@@ -32,6 +42,8 @@ class GramDepositTreasuryApiTests(unittest.TestCase):
 
     def tearDown(self):
         self.client.close()
+        self.ton_db_patch.stop()
+        self.offers_db_patch.stop()
         self.db_patch.stop()
         self.temp_dir.cleanup()
 
