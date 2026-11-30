@@ -317,9 +317,10 @@ test('GRAM top-up outside Telegram says so instead of a sign-in prompt', async (
   await page.goto('/');
   await expect(page.locator('#app')).toHaveAttribute('data-boot-state', 'ready');
   await page.locator('.avatar-button').click().catch(() => {});
-  const deposit = page.getByRole('button', { name: /Пополнить|Deposit/ }).first();
-  if (await deposit.count() === 0) return;
-  await deposit.click();
+  const balance = page.locator('.profile-balance-chip');
+  if (await balance.count() === 0) return;
+  await balance.click();
+  await page.locator('.gram-menu-actions button').first().click();
   await page.locator('#gram-deposit-amount').fill('0.02');
   await page.locator('.gram-action-sheet .sheet-primary').click();
   await expect(page.locator('.gram-deposit-error')).toContainText(/Откройте приложение из Telegram|Open the app from Telegram/);
