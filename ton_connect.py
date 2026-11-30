@@ -363,10 +363,16 @@ def consume_challenge_and_link_wallet(
                  public_key=excluded.public_key,
                  state_init_hash=excluded.state_init_hash,
                  last_verified_at=excluded.last_verified_at,
-                 revoked_at=NULL""",
+                 revoked_at=NULL
+               WHERE verified_wallets.telegram_id=excluded.telegram_id
+                  OR verified_wallets.revoked_at IS NOT NULL""",
             (verified["network"], verified["address"], str(telegram_id), verified["public_key"],
              verified["state_init_hash"], current, current),
         )
+        if result.rowcount != 1:
+            # Never silently reassign an active wallet binding to another account.
+            conn.rollback()
+            return False
         from marketplace import insert_security_audit_event
 
         insert_security_audit_event(
