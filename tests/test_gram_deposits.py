@@ -32,7 +32,7 @@ def _transaction(intent, **overrides):
         "success": True,
         "aborted": False,
         "in_msg": {
-            "source": "EQsender",
+            "source": "UQCO3ghYMh52rbhO5leQQxu4AAUKz8DuW2wSVeZRN_MiHJyI",
             "destination": intent["treasury_address"],
             "value": str(intent["amount_nano"]),
             "bounced": False,
@@ -46,7 +46,7 @@ def _transaction(intent, **overrides):
 def _intent(conn, **overrides):
     args = {
         "user_id": "10001",
-        "treasury_address": "EQtreasury",
+        "treasury_address": "UQA3K2PGXyotga99en2ZXE_Ne9wY5u-lC07oQK6bRdxtENfs",
         "amount_gram": "1.25",
         "network": "mainnet",
         "idempotency_key": "deposit-1",
@@ -85,6 +85,22 @@ def test_tonapi_transaction_requires_successful_incoming_message():
     assert extract_incoming_transaction(_transaction(intent, success=False)) is None
     assert extract_incoming_transaction(_transaction(intent, aborted=True)) is None
     assert extract_incoming_transaction(_transaction(intent, in_msg=None)) is None
+    conn.close()
+
+
+def test_tonapi_nested_account_objects_extract_destination_and_source():
+    conn = _connection()
+    intent = _intent(conn)
+    tx = _transaction(intent)
+    tx["in_msg"]["destination"] = {"address": intent["treasury_address"], "is_wallet": True}
+    tx["in_msg"]["source"] = {"address": "UQCO3ghYMh52rbhO5leQQxu4AAUKz8DuW2wSVeZRN_MiHJyI"}
+    event = extract_incoming_transaction(tx)
+    assert event is not None
+    assert event["recipient_address"] == intent["treasury_address"]
+    assert event["sender_address"] == "UQCO3ghYMh52rbhO5leQQxu4AAUKz8DuW2wSVeZRN_MiHJyI"
+    result = confirm_gram_deposit(conn, network="mainnet", transaction=tx, now=1200)
+    assert result is not None
+    assert result["deposit_id"] == intent["id"]
     conn.close()
 
 
@@ -140,7 +156,7 @@ def test_wrong_recipient_or_amount_never_credits(mismatch):
     intent = _intent(conn)
     tx = _transaction(intent)
     if mismatch == "recipient":
-        tx["in_msg"]["destination"] = "EQother"
+        tx["in_msg"]["destination"] = "UQDqyqwz6TKotnrjHnEtWnlpZgEwNj5I54n5bAOmFivBR8ys"
     else:
         tx["in_msg"]["value"] = str(intent["amount_nano"] + 1)
     assert confirm_gram_deposit(conn, network="mainnet", transaction=tx, now=1200) is None
