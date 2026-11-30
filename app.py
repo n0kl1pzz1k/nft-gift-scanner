@@ -607,6 +607,14 @@ async def get_active_gram_deposit(x_telegram_init_data: str | None = Header(defa
     if row is None:
         return {"deposit": None}
     intent = dict(row)
+    try:
+        from ton_multisig import _raw_address
+        if _raw_address(str(intent["treasury_address"])) != _raw_address(treasury):
+            return {"deposit": None}
+    except Exception:
+        return {"deposit": None}
+    if not await _gram_treasury_has_live_multisig(treasury, network):
+        return {"deposit": None}
     return {
         "deposit": {
             "id": intent["id"],
@@ -616,7 +624,7 @@ async def get_active_gram_deposit(x_telegram_init_data: str | None = Header(defa
                 "validUntil": intent["expires_at"],
                 "network": "-239" if network == "mainnet" else "-3",
                 "messages": [{
-                    "address": treasury,
+                    "address": intent["treasury_address"],
                     "amount": str(intent["amount_nano"]),
                     "payload": build_ton_connect_comment_payload(intent["memo"]),
                 }],
