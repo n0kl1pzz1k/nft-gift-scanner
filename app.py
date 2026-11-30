@@ -783,19 +783,24 @@ async def _run_gram_deposit_indexer():
                                             timestamp_before_expiry = (
                                                 int(extracted["utime"]) <= int(matched_intent["expires_at"])
                                             )
-                                            recipient_fp = hashlib.sha256(
-                                                str(extracted["recipient_address"]).encode("utf-8")
-                                            ).hexdigest()[:12]
-                                            intent_fp = hashlib.sha256(
-                                                str(matched_intent["treasury_address"]).encode("utf-8")
-                                            ).hexdigest()[:12]
+                                            try:
+                                                recipient_canonical = normalise_ton_address(extracted["recipient_address"])
+                                                intent_canonical = normalise_ton_address(matched_intent["treasury_address"])
+                                                canonical_recipient_fp = hashlib.sha256(recipient_canonical.encode("utf-8")).hexdigest()[:12]
+                                                canonical_intent_fp = hashlib.sha256(intent_canonical.encode("utf-8")).hexdigest()[:12]
+                                                canonical_error = "none"
+                                            except Exception as address_error:
+                                                canonical_recipient_fp = "unavailable"
+                                                canonical_intent_fp = "unavailable"
+                                                canonical_error = type(address_error).__name__
                                             logging.getLogger("hassle_nft.gram").warning(
                                                 "GRAM deposit match diagnostics recipient_match=%s "
                                                 "amount_match=%s timestamp_after_create=%s "
-                                                "timestamp_before_expiry=%s recipient_fp=%s intent_treasury_fp=%s",
+                                                "timestamp_before_expiry=%s canonical_recipient_fp=%s "
+                                                "canonical_intent_fp=%s canonical_error=%s",
                                                 recipient_match, amount_match,
                                                 timestamp_after_create, timestamp_before_expiry,
-                                                recipient_fp, intent_fp,
+                                                canonical_recipient_fp, canonical_intent_fp, canonical_error,
                                             )
                                         else:
                                             logging.getLogger("hassle_nft.gram").warning(
