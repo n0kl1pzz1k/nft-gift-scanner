@@ -88,6 +88,9 @@ def initialize_gram_deposit_schema(conn: Any) -> None:
             FOREIGN KEY(deposit_id) REFERENCES gram_deposit_intents(id)
         )
     """)
+    # UNIQUE(deposit_id) already owns a btree index; remove the legacy duplicate
+    # from existing SQLite and PostgreSQL schemas as well as fresh installs.
+    conn.execute("DROP INDEX IF EXISTS idx_gram_deposit_chain_events_deposit")
 
 def create_gram_deposit_intent(
     conn: Any, *, user_id: str, treasury_address: str, amount_gram: Any,
