@@ -966,7 +966,7 @@
     gramWithdrawError = ''; gramWithdrawNotice = '';
     const amount = gramWithdrawAmount.trim().replace(',', '.');
     const numeric = Number(amount);
-    if (!Number.isFinite(numeric) || numeric <= 0 || !/^\\d+(?:\\.\\d{1,9})?$/.test(amount)) { gramWithdrawError = lang === 'ru' ? 'Проверь сумму в GRAM' : 'Enter a valid GRAM amount'; return; }
+    if (!Number.isFinite(numeric) || numeric <= 0 || !/^\d+(?:\.\d{1,9})?$/.test(amount)) { gramWithdrawError = lang === 'ru' ? 'Проверь сумму в GRAM' : 'Enter a valid GRAM amount'; return; }
     if (numeric > Number(gramBalance)) { gramWithdrawError = lang === 'ru' ? 'Недостаточно GRAM на балансе' : 'Insufficient GRAM balance'; return; }
     const destination = gramWithdrawAddress.trim();
     if (!destination || destination.length > 128) { gramWithdrawError = lang === 'ru' ? 'Укажи адрес TON-кошелька' : 'Enter a TON wallet address'; return; }
