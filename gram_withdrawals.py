@@ -241,7 +241,7 @@ def transition_gram_withdrawal(
     chain_submission_verified: bool = False, now: int | None = None,
 ) -> dict[str, Any]:
     transitions = {
-        "queued": {"awaiting_multisig", "failed", "cancelled"},
+        "queued": {"awaiting_multisig", "cancelled"},
         "awaiting_multisig": {"submitted", "failed"},
         "submitted": {"confirmed", "failed"},
     }
