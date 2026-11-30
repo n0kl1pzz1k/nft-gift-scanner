@@ -10,7 +10,7 @@ import app
 import marketplace
 import marketplace_offers
 import ton_connect
-from gram_deposits import initialize_gram_deposit_schema
+from gram_deposits import create_gram_deposit_intent, initialize_gram_deposit_schema
 
 
 OWNER = "101"
@@ -70,6 +70,33 @@ class GramDepositTreasuryApiTests(unittest.TestCase):
     def _intent_count(self):
         with marketplace._db() as conn:
             return int(conn.execute("SELECT COUNT(*) FROM gram_deposit_intents").fetchone()[0])
+
+    def test_active_intent_is_hidden_if_treasury_changed_since_creation(self):
+        with marketplace._db() as conn:
+            create_gram_deposit_intent(
+                conn,
+                user_id=OWNER,
+                treasury_address=TREASURY,
+                amount_gram="0.02",
+                network="mainnet",
+                idempotency_key="old-treasury-intent",
+                ttl_seconds=1800,
+            )
+            conn.commit()
+
+        changed = self._environment()
+        changed["HASSLE_TON_TREASURY_ADDRESS"] = "EQA1hY07G71Osf2GIyn0J7sQWnp_U5pkSOurPaP1_JFIrCov"
+        changed["HASSLE_TON_MULTISIG_EXPECTED_ADDRESS"] = changed["HASSLE_TON_TREASURY_ADDRESS"]
+        with patch.dict(os.environ, changed, clear=False), \
+             patch("app._gram_treasury_has_live_multisig", new=AsyncMock(return_value=True)) as verify:
+            response = self.client.get(
+                "/api/payments/gram/deposits/active",
+                headers={"X-Telegram-Init-Data": self.session},
+            )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIsNone(response.json()["deposit"])
+        verify.assert_not_awaited()
 
     def test_new_deposit_is_rejected_when_live_multisig_verification_fails(self):
         with patch.dict(os.environ, self._environment(), clear=False), \
