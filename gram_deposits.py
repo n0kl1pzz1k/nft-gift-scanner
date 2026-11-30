@@ -150,6 +150,24 @@ def get_gram_deposit_intent(conn: Any, deposit_id: str, user_id: str) -> dict[st
     return dict(row)
 
 
+def _provider_address(value: Any) -> str:
+    """Extract an address from TONAPI's string or nested account-object forms."""
+    if isinstance(value, str):
+        return value.strip()
+    if isinstance(value, dict):
+        for key in ("address", "account_address", "user_friendly", "bounceable", "non_bounceable", "raw"):
+            candidate = value.get(key)
+            if isinstance(candidate, str) and candidate.strip():
+                return candidate.strip()
+        for key in ("address", "account", "account_id"):
+            candidate = value.get(key)
+            if isinstance(candidate, dict):
+                extracted = _provider_address(candidate)
+                if extracted:
+                    return extracted
+    return ""
+
+
 def extract_incoming_transaction(transaction: dict[str, Any]) -> dict[str, Any] | None:
     """Normalize the TONAPI account-transaction shape without trusting client data."""
     if not isinstance(transaction, dict):
@@ -161,7 +179,7 @@ def extract_incoming_transaction(transaction: dict[str, Any]) -> dict[str, Any] 
     aborted = transaction.get("aborted", False)
     if success is not True or aborted is True or incoming.get("bounced") is True:
         return None
-    recipient = str(incoming.get("destination") or incoming.get("dest") or "").strip()
+    recipient = _provider_address(incoming.get("destination") or incoming.get("dest"))
     value = incoming.get("value")
     try:
         amount_nano = int(str(value))
@@ -197,7 +215,7 @@ def extract_incoming_transaction(transaction: dict[str, Any]) -> dict[str, Any] 
         "tx_hash": tx_hash,
         "tx_lt": tx_lt,
         "utime": int(transaction.get("utime") or transaction.get("timestamp") or 0),
-        "sender_address": str(incoming.get("source") or ""),
+        "sender_address": _provider_address(incoming.get("source")),
         "recipient_address": recipient,
         "amount_nano": amount_nano,
         "memo": str(memo).strip(),
@@ -210,7 +228,7 @@ def _canonical_address(value: str) -> str:
     import re
 
     address = str(value or "").strip()
-    raw_match = re.fullmatch(r"(-?\\d+):([0-9a-fA-F]{64})", address)
+    raw_match = re.fullmatch(r"(-?\d+):([0-9a-fA-F]{64})", address)
     if raw_match:
         return f"{int(raw_match.group(1))}:{raw_match.group(2).lower()}"
 
