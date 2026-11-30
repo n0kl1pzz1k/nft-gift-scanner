@@ -696,6 +696,7 @@ async def cancel_my_gram_withdrawal(
     x_telegram_init_data: str | None = Header(default=None),
 ):
     user = _authenticate_telegram_credential(x_telegram_init_data or "")
+    _enforce_user_rate_limit(str(user["id"]), "gram_withdrawal_cancel", 5, 60)
     with marketplace._db() as connection:
         try:
             withdrawal = get_gram_withdrawal(connection, withdrawal_id, str(user["id"]))
@@ -717,6 +718,7 @@ async def list_my_gram_withdrawals(
     x_telegram_init_data: str | None = Header(default=None),
 ):
     user = _authenticate_telegram_credential(x_telegram_init_data or "")
+    _enforce_user_rate_limit(str(user["id"]), "gram_withdrawal_list", 60, 60)
     with marketplace._db() as connection:
         rows = list_gram_withdrawals(connection, str(user["id"]))
     return {
