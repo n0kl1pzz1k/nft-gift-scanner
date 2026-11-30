@@ -67,6 +67,7 @@ class GramWithdrawalApiTests(unittest.TestCase):
             "HASSLE_TON_MULTISIG_EXPECTED_ADDRESS": TREASURY,
             "HASSLE_TON_NETWORK": "mainnet",
             "HASSLE_TON_PAYOUT_MODE": "manual_multisig_2_of_3",
+            "HASSLE_TON_CUSTODY_ACKNOWLEDGED": "1",
             "HASSLE_TON_MULTISIG_CODE_HASH": "a" * 64,
             "HASSLE_TON_MULTISIG_DATA_HASH": "b" * 64,
             "HASSLE_GRAM_WITHDRAWAL_MIN_NANO": "1",
