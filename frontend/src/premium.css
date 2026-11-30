@@ -303,3 +303,8 @@ button:disabled{filter:saturate(.55)!important;cursor:not-allowed!important}
  .profile-main .profile-balance-chip{padding:4px!important}
  .profile-main .profile-wallet-link .ton-wallet-disconnect{font-size:7px!important;padding:3px!important}
 }
+
+
+/* GRAM token is a true circle everywhere, including compact profile balance. */
+.gram-token-icon{display:block!important;border-radius:50%!important;overflow:hidden!important;clip-path:circle(50%)!important;flex-shrink:0!important}
+.profile-balance-token,.gram-profile-mark{border-radius:50%!important;overflow:hidden!important}
