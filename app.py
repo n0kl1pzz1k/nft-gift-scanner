@@ -762,6 +762,38 @@ async def _run_gram_deposit_indexer():
                                         decoded_comments += 1
                                     if extracted["memo"].startswith("HASSLE:"):
                                         hassle_memos += 1
+                                        matched_intent = next(
+                                            (item for item in pending if item["memo"] == extracted["memo"]),
+                                            None,
+                                        )
+                                        if matched_intent is not None:
+                                            try:
+                                                recipient_match = (
+                                                    normalise_ton_address(extracted["recipient_address"])
+                                                    == normalise_ton_address(matched_intent["treasury_address"])
+                                                )
+                                            except Exception:
+                                                recipient_match = False
+                                            amount_match = (
+                                                int(extracted["amount_nano"]) == int(matched_intent["amount_nano"])
+                                            )
+                                            timestamp_after_create = (
+                                                int(extracted["utime"]) >= int(matched_intent["created_at"])
+                                            )
+                                            timestamp_before_expiry = (
+                                                int(extracted["utime"]) <= int(matched_intent["expires_at"])
+                                            )
+                                            logging.getLogger("hassle_nft.gram").warning(
+                                                "GRAM deposit match diagnostics recipient_match=%s "
+                                                "amount_match=%s timestamp_after_create=%s "
+                                                "timestamp_before_expiry=%s",
+                                                recipient_match, amount_match,
+                                                timestamp_after_create, timestamp_before_expiry,
+                                            )
+                                        else:
+                                            logging.getLogger("hassle_nft.gram").warning(
+                                                "GRAM deposit memo_seen_without_pending_intent"
+                                            )
                                 try:
                                     tx_lt = int(transaction.get("lt") or 0)
                                     tx_utime = int(transaction.get("utime") or 0)
