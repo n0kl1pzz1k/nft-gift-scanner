@@ -88,6 +88,44 @@ class TonConnectProofTests(unittest.TestCase):
         self.assertEqual(len(wallets), 1)
         self.assertEqual(wallets[0]["address"], self.address)
 
+    def test_active_wallet_cannot_be_reassigned_to_another_telegram_account(self):
+        verified = self._verify()
+        self.assertTrue(
+            ton_connect.consume_challenge_and_link_wallet(
+                verified, self.user_id, self.session, now=self.now,
+            )
+        )
+
+        other_user = "202"
+        other_session = "grs_other-session-token"
+        other_payload = ton_connect.create_proof_challenge(
+            other_user, other_session, now=self.now + 1,
+        )
+        other_verified = self._verify(self._signed_proof(other_payload))
+        self.assertFalse(
+            ton_connect.consume_challenge_and_link_wallet(
+                other_verified, other_user, other_session, now=self.now + 1,
+            )
+        )
+        self.assertEqual(
+            [wallet["address"] for wallet in ton_connect.list_verified_wallets(self.user_id)],
+            [self.address],
+        )
+        self.assertEqual(ton_connect.list_verified_wallets(other_user), [])
+
+        self.assertTrue(ton_connect.revoke_verified_wallet(
+            self.user_id, "-239", self.address, now=self.now + 2,
+        ))
+        self.assertTrue(
+            ton_connect.consume_challenge_and_link_wallet(
+                other_verified, other_user, other_session, now=self.now + 3,
+            )
+        )
+        self.assertEqual(
+            [wallet["address"] for wallet in ton_connect.list_verified_wallets(other_user)],
+            [self.address],
+        )
+
     def test_wallet_link_failure_does_not_consume_ton_proof_challenge(self):
         verified = self._verify()
         with marketplace._db() as conn:
