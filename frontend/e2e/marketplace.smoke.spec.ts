@@ -333,6 +333,40 @@ test('GRAM top-up from the profile uses the Telegram session and sends it on the
   await expect(page.getByText(/Войдите через Telegram|Sign in with Telegram/)).toHaveCount(0);
 });
 
+test('GRAM withdrawal accepts a valid decimal amount but fails closed while payouts are disabled', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await stubTelegramAndApi(page, true);
+  const requests: Array<{ method: string; body: string }> = [];
+  await page.route('**/api/marketplace/balance/me', route => route.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ display_currency: 'GRAM', balance: '0.02', seller_pending_balance: '0' })
+  }));
+  await page.route('**/api/payments/gram/withdrawals', async route => {
+    if (route.request().method() === 'GET') {
+      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ currency: 'GRAM', items: [] }) });
+      return;
+    }
+    requests.push({ method: route.request().method(), body: route.request().postData() || '' });
+    await route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ detail: 'GRAM withdrawals are not enabled yet' }) });
+  });
+  await page.goto('/');
+  await expect(page.locator('.market-app')).toHaveAttribute('data-auth-state', 'authenticated', { timeout: 15000 });
+  await page.locator('.mobile-nav button[data-nav-id="profile"]').click();
+  await page.locator('.profile-balance-chip').click();
+  await page.locator('.gram-menu-actions button').nth(1).click();
+  const sheet = page.locator('.gram-action-sheet');
+  await sheet.locator('input').nth(0).fill('0.02');
+  await sheet.locator('input').nth(1).fill('UQA3K2PGXyotga99en2ZXE_Ne9wY5u-lC07oQK6bRdxtENfs');
+  await sheet.locator('.sheet-primary').click();
+  await expect.poll(() => requests.length).toBe(1);
+  expect(requests[0].method).toBe('POST');
+  const payload = JSON.parse(requests[0].body);
+  expect(payload.amount_gram).toBe('0.02');
+  expect(payload.destination_address).toBe('UQA3K2PGXyotga99en2ZXE_Ne9wY5u-lC07oQK6bRdxtENfs');
+  await expect(sheet.locator('[role="alert"]')).toContainText('Вывод пока не активирован');
+  await expect(sheet.locator('[role="status"]')).toHaveCount(0);
+});
+
 test('GRAM top-up outside Telegram says so instead of a sign-in prompt', async ({ page }) => {
   await stubTelegramAndApi(page, false);
   await page.goto('/');
