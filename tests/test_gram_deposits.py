@@ -56,6 +56,15 @@ def _intent(conn, **overrides):
     return create_gram_deposit_intent(conn, **args)
 
 
+def test_chain_event_deposit_id_uses_unique_constraint_without_redundant_index():
+    conn = _connection()
+    indexes = list(conn.execute("PRAGMA index_list('gram_deposit_chain_events')"))
+    names = {row["name"] for row in indexes}
+    assert "idx_gram_deposit_chain_events_deposit" not in names
+    assert any(row["unique"] for row in indexes)
+    conn.close()
+
+
 def test_gram_amount_uses_exact_nano_units():
     assert gram_to_nano("0.000000001") == 1
     assert gram_to_nano("1.250000000") == 1_250_000_000
