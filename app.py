@@ -36,7 +36,7 @@ from gram_deposits import (
     GramDepositError, build_ton_connect_comment_payload, confirm_gram_deposit,
     create_gram_deposit_intent, expire_gram_deposit_intents,
     extract_incoming_transaction, initialize_gram_deposit_schema,
-    list_pending_gram_deposits,
+    list_pending_gram_deposits, _canonical_address,
 )
 from gram_withdrawals import (
     GramWithdrawalError, create_gram_withdrawal, initialize_gram_withdrawal_schema,
@@ -769,8 +769,8 @@ async def _run_gram_deposit_indexer():
                                         if matched_intent is not None:
                                             try:
                                                 recipient_match = (
-                                                    normalise_ton_address(extracted["recipient_address"])
-                                                    == normalise_ton_address(matched_intent["treasury_address"])
+                                                    _canonical_address(extracted["recipient_address"])
+                                                    == _canonical_address(matched_intent["treasury_address"])
                                                 )
                                             except Exception:
                                                 recipient_match = False
@@ -784,8 +784,8 @@ async def _run_gram_deposit_indexer():
                                                 int(extracted["utime"]) <= int(matched_intent["expires_at"])
                                             )
                                             try:
-                                                recipient_canonical = normalise_ton_address(extracted["recipient_address"])
-                                                intent_canonical = normalise_ton_address(matched_intent["treasury_address"])
+                                                recipient_canonical = _canonical_address(extracted["recipient_address"])
+                                                intent_canonical = _canonical_address(matched_intent["treasury_address"])
                                                 canonical_recipient_fp = hashlib.sha256(recipient_canonical.encode("utf-8")).hexdigest()[:12]
                                                 canonical_intent_fp = hashlib.sha256(intent_canonical.encode("utf-8")).hexdigest()[:12]
                                                 canonical_error = "none"
