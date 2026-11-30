@@ -502,6 +502,7 @@ async def _gram_treasury_has_live_multisig(treasury: str, network: str) -> bool:
     if (
         network != "mainnet"
         or os.getenv("HASSLE_TON_PAYOUT_MODE", "").strip() != "manual_multisig_2_of_3"
+        or os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0").strip() != "1"
     ):
         return False
     expected = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
@@ -667,7 +668,12 @@ async def create_gram_withdrawal_request(
     # Never reserve a user's balance against a merely configured address.
     # Before accepting withdrawal requests, verify the live Mainnet contract,
     # its pinned code/data hashes and the exact 2-of-3 signer policy.
-    if network != "mainnet" or payout_mode != "manual_multisig_2_of_3" or not expected_multisig:
+    if (
+        network != "mainnet"
+        or payout_mode != "manual_multisig_2_of_3"
+        or os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0").strip() != "1"
+        or not expected_multisig
+    ):
         raise HTTPException(
             status_code=503,
             detail="Verified Mainnet 2-of-3 treasury is required; no funds were reserved",
