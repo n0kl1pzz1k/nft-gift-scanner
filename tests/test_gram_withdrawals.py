@@ -92,14 +92,14 @@ def test_insufficient_balance_rolls_back_withdrawal_and_reserve():
     conn.close()
 
 
-def test_failed_withdrawal_releases_net_and_fee_back_to_user():
+def test_queued_withdrawal_cancellation_releases_net_and_fee_back_to_user():
     conn = _connection()
     withdrawal = _withdraw(conn)
-    failed = transition_gram_withdrawal(
-        conn, withdrawal_id=withdrawal["id"], new_status="failed",
-        event_key="withdrawal-1:failed", failure_code="signer_unavailable", now=1200,
+    cancelled = transition_gram_withdrawal(
+        conn, withdrawal_id=withdrawal["id"], new_status="cancelled",
+        event_key="withdrawal-1:cancelled", now=1200,
     )
-    assert failed["status"] == "failed"
+    assert cancelled["status"] == "cancelled"
     assert _balance(conn, "user_balance", "10001") == 10
     assert _balance(conn, "user_withdrawal_hold", withdrawal["id"]) == Decimal('0')
     assert _balance(conn, "platform_fee_pending", withdrawal["id"]) == Decimal('0')
@@ -129,6 +129,20 @@ def test_confirmed_withdrawal_debits_reserved_net_only_after_chain_reference():
     assert _balance(conn, "user_withdrawal_hold", withdrawal["id"]) == Decimal('0')
     assert _balance(conn, "platform_fee_pending", withdrawal["id"]) == Decimal('0.03')
     assert _balance(conn, "external_chain", "mainnet:" + DESTINATION) == Decimal('2.97')
+    conn.close()
+
+
+def test_queued_withdrawal_cannot_be_marked_failed_without_verified_execution_stage():
+    conn = _connection()
+    withdrawal = _withdraw(conn)
+    with pytest.raises(Exception, match="Invalid withdrawal transition"):
+        transition_gram_withdrawal(
+            conn, withdrawal_id=withdrawal["id"], new_status="failed",
+            event_key="withdrawal-1:unverified-failure", failure_code="arbitrary",
+            now=1200,
+        )
+    assert _balance(conn, "user_balance", "10001") == 7
+    assert _balance(conn, "user_withdrawal_hold", withdrawal["id"]) == Decimal("2.97")
     conn.close()
 
 
