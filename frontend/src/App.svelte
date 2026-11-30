@@ -56,7 +56,7 @@
   let showSplash = $state(true);
   let showGramInfo = $state(false);
   let showFilterSheet = $state(false);
-  let gramAction = $state<'deposit'|'withdraw'|null>(null);
+  let gramAction = $state<'menu'|'deposit'|'withdraw'|null>(null);
   let showAboutModal = $state(false);
   let view = $state<View>('orders');
   let profileTab = $state<'account'|'inventory'|'admin'>('account');
@@ -78,6 +78,14 @@
   let gramDepositKey: { amount: string; key: string } | null = null;
   let gramDepositBusy = $state(false);
   let gramDepositNotice = $state('');
+  let gramWithdrawAmount = $state('');
+  let gramWithdrawAddress = $state('');
+  let gramWithdrawError = $state('');
+  let gramWithdrawBusy = $state(false);
+  let gramWithdrawNotice = $state('');
+  let gramWithdrawals = $state<Array<Record<string,unknown>>>([]);
+  let gramWithdrawalsLoading = $state(false);
+  let gramWithdrawKey: { amount:string; address:string; key:string } | null = null;
   let marketSearch = $state('');
   let marketplaceLoading = $state(true);
   let marketError = $state('');
@@ -943,6 +951,46 @@
     } finally {
       gramDepositBusy = false;
     }
+  }
+
+  async function loadGramWithdrawals() {
+    if (!signedIn || !authToken) return;
+    gramWithdrawalsLoading = true;
+    try { const data = await request('/api/payments/gram/withdrawals'); gramWithdrawals = Array.isArray(data.items) ? data.items as Array<Record<string,unknown>> : []; }
+    catch { gramWithdrawals = []; }
+    finally { gramWithdrawalsLoading = false; }
+  }
+
+  async function createGramWithdrawal() {
+    if (gramWithdrawBusy) return;
+    gramWithdrawError = ''; gramWithdrawNotice = '';
+    const amount = gramWithdrawAmount.trim().replace(',', '.');
+    const numeric = Number(amount);
+    if (!Number.isFinite(numeric) || numeric <= 0 || !/^\\d+(?:\\.\\d{1,9})?$/.test(amount)) { gramWithdrawError = lang === 'ru' ? 'Проверь сумму в GRAM' : 'Enter a valid GRAM amount'; return; }
+    if (numeric > Number(gramBalance)) { gramWithdrawError = lang === 'ru' ? 'Недостаточно GRAM на балансе' : 'Insufficient GRAM balance'; return; }
+    const destination = gramWithdrawAddress.trim();
+    if (!destination || destination.length > 128) { gramWithdrawError = lang === 'ru' ? 'Укажи адрес TON-кошелька' : 'Enter a TON wallet address'; return; }
+    if (!signedIn || !authToken) { gramWithdrawError = lang === 'ru' ? 'Открой приложение через Telegram' : 'Open the app through Telegram'; return; }
+    gramWithdrawBusy = true;
+    try {
+      if (!gramWithdrawKey || gramWithdrawKey.amount !== amount || gramWithdrawKey.address !== destination) gramWithdrawKey = { amount, address: destination, key: crypto.randomUUID() };
+      await request('/api/payments/gram/withdrawals', undefined, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ amount_gram: amount, destination_address: destination, idempotency_key: gramWithdrawKey.key }) });
+      gramWithdrawKey = null;
+      gramWithdrawNotice = lang === 'ru' ? 'Заявка создана. Средства зарезервированы до выплаты через мультиподпись.' : 'Request created. Funds are reserved pending multisig payout.';
+      await Promise.all([loadGramBalance(), loadGramWithdrawals()]); haptic('success');
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      gramWithdrawError = /503|not enabled|not configured/i.test(message) ? (lang === 'ru' ? 'Вывод пока не активирован. Деньги не списаны.' : 'Withdrawals are not enabled yet. No funds were debited.') : message;
+      haptic('error');
+    } finally { gramWithdrawBusy = false; }
+  }
+
+  async function cancelGramWithdrawal(withdrawalId: string) {
+    try {
+      await request('/api/payments/gram/withdrawals/' + encodeURIComponent(withdrawalId) + '/cancel', undefined, { method: 'POST' });
+      gramWithdrawNotice = lang === 'ru' ? 'Заявка отменена, резерв возвращён на баланс.' : 'Request cancelled and funds released.';
+      await Promise.all([loadGramBalance(), loadGramWithdrawals()]);
+    } catch (error) { gramWithdrawError = error instanceof Error ? error.message : String(error); }
   }
 
   async function pollGramDeposit(depositId: string) {
