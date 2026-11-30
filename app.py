@@ -630,8 +630,37 @@ async def create_gram_withdrawal_request(
         raise HTTPException(status_code=503, detail="GRAM withdrawals are not enabled yet")
     treasury = os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip()
     network = os.getenv("HASSLE_TON_NETWORK", "mainnet").strip().lower()
+    expected_multisig = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
+    payout_mode = os.getenv("HASSLE_TON_PAYOUT_MODE", "").strip()
     if not treasury or network not in {"mainnet", "testnet"}:
         raise HTTPException(status_code=503, detail="GRAM treasury is not configured")
+
+    # Never reserve a user's balance against a merely configured address.
+    # Before accepting withdrawal requests, verify the live Mainnet contract,
+    # its pinned code/data hashes and the exact 2-of-3 signer policy.
+    if network != "mainnet" or payout_mode != "manual_multisig_2_of_3" or not expected_multisig:
+        raise HTTPException(
+            status_code=503,
+            detail="Verified Mainnet 2-of-3 treasury is required; no funds were reserved",
+        )
+    try:
+        from ton_multisig import _raw_address, fetch_ton_multisig_config, is_two_of_three_multisig
+
+        if _raw_address(treasury) != _raw_address(expected_multisig):
+            raise ValueError("Configured payout treasury does not match the pinned multisig")
+        onchain_config = await fetch_ton_multisig_config(expected_multisig)
+        if not is_two_of_three_multisig(onchain_config, expected_multisig):
+            raise ValueError("On-chain multisig does not match the pinned HASSLE 2-of-3 configuration")
+    except Exception as exc:
+        logging.getLogger("hassle_nft.gram").warning(
+            "GRAM withdrawal treasury verification failed; request rejected",
+            exc_info=True,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="HASSLE 2-of-3 treasury is not verified; no funds were reserved",
+        ) from exc
+
     try:
         fee_bps = int(os.getenv("HASSLE_GRAM_WITHDRAWAL_FEE_BPS", "0"))
         min_amount = int(os.getenv("HASSLE_GRAM_WITHDRAWAL_MIN_NANO", "100000000"))
