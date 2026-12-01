@@ -952,6 +952,12 @@ def create_marketplace_offers_router(
         _enforce_user_rate_limit(buyer_id, "gram_balance_checkout", 5)
         if os.getenv("HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED", "0") != "1":
             raise HTTPException(status_code=503, detail="GRAM balance checkout is not enabled")
+        try:
+            fee_buffer_nano = int(os.getenv("HASSLE_TON_MULTISIG_PAYOUT_FEE_BUFFER_NANO", "100000000"))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail="GRAM payout fee reserve is not configured safely") from exc
+        if fee_buffer_nano <= 0 or fee_buffer_nano > 1_000_000_000:
+            raise HTTPException(status_code=503, detail="GRAM payout fee reserve is outside the safe range")
         if (
             os.getenv("HASSLE_TON_NETWORK", "mainnet").strip().lower() != "mainnet"
             or os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") != "1"
