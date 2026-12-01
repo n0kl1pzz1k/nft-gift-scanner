@@ -14,7 +14,7 @@ from db_schema_audit import build_runtime_inventory, build_postgres_runtime_inve
 from urllib.parse import parse_qsl, urlsplit
 from pydantic import BaseModel, Field
 
-from fastapi import FastAPI, HTTPException, Header, Request, Response
+from fastapi import FastAPI, HTTPException, Header, Request, Response, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -36,11 +36,17 @@ from gram_deposits import (
     GramDepositError, build_ton_connect_comment_payload, confirm_gram_deposit,
     create_gram_deposit_intent, expire_gram_deposit_intents,
     extract_incoming_transaction, initialize_gram_deposit_schema,
-    list_pending_gram_deposits, _canonical_address,
+    list_pending_gram_deposits, _canonical_address, _provider_address,
 )
 from gram_withdrawals import (
     GramWithdrawalError, create_gram_withdrawal, initialize_gram_withdrawal_schema,
     get_gram_withdrawal, list_gram_withdrawals, transition_gram_withdrawal,
+)
+from gram_withdrawal_multisig import (
+    initialize_gram_withdrawal_multisig_schema, get_withdrawal_multisig,
+    save_prepared_proposal, record_verified_order, save_prepared_approval,
+    mark_approval_submitted, list_active_withdrawal_multisig,
+    set_withdrawal_multisig_status,
 )
 
 app = FastAPI(title="HASSLE NFT Market API", version="1.0.0")
@@ -60,6 +66,7 @@ _telegram_webhook_secret = None
 _shadow_migration_task = None
 _deal_expiry_task = None
 _gram_deposit_task = None
+_gram_withdrawal_multisig_task = None
 
 _gram_usd_price_cache: dict[str, float] = {"price": 0.0, "fetched_at": 0.0}
 
@@ -732,14 +739,364 @@ async def create_gram_withdrawal_request(
             "payout_nano": str(withdrawal["payout_nano"]),
             "destination_address": withdrawal["destination_address"],
             "network": withdrawal["network"],
-            "automatic_payout_available": False,
-            "message": "Withdrawal reserved; multisig execution is not enabled.",
+            "automatic_payout_available": os.getenv("HASSLE_TON_WITHDRAWAL_EXECUTION_ENABLED", "").strip() == "1",
+            "message": "Withdrawal reserved; the 2-of-3 signer flow will verify the on-chain payout.",
+
         }
     except GramWithdrawalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
         logging.getLogger("hassle_nft.gram").exception("Could not create GRAM withdrawal request")
         raise HTTPException(status_code=503, detail="Could not create GRAM withdrawal request") from exc
+
+
+
+
+async def _verified_hassle_withdrawal_multisig():
+    """Return live verified HASSLE Mainnet 2-of-3 treasury configuration."""
+    expected = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
+    treasury = os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip()
+    network = os.getenv("HASSLE_TON_NETWORK", "mainnet").strip().lower()
+    if (
+        not expected or not treasury or network != "mainnet"
+        or os.getenv("HASSLE_TON_WITHDRAWAL_EXECUTION_ENABLED", "").strip() != "1"
+    ):
+        raise HTTPException(status_code=503, detail="HASSLE Mainnet GRAM withdrawal execution is not enabled")
+    try:
+        from ton_multisig import _raw_address, fetch_ton_multisig_config, is_two_of_three_multisig
+        if _raw_address(treasury) != _raw_address(expected):
+            raise ValueError("Configured treasury does not match the pinned multisig")
+        config = await fetch_ton_multisig_config(expected)
+        if not is_two_of_three_multisig(config, expected):
+            raise ValueError("Live treasury does not match the pinned 2-of-3 policy")
+        return expected, config
+    except Exception as exc:
+        logging.getLogger("hassle_nft.gram").warning(
+            "GRAM withdrawal multisig verification failed", exc_info=True
+        )
+        raise HTTPException(status_code=503, detail="HASSLE 2-of-3 treasury could not be verified") from exc
+
+
+def _verified_withdrawal_signer_index(user_id: str, wallet_address: str, config: dict) -> int:
+    from ton_multisig import _raw_address
+    try:
+        requested = _raw_address(wallet_address)
+        linked = list_verified_wallets(str(user_id))
+        if not any(
+            item.get("network") == "-239"
+            and _raw_address(str(item.get("address") or "")) == requested
+            for item in linked
+        ):
+            raise ValueError("Wallet is not TON-Proof linked to this Telegram account")
+        signers = config.get("signers")
+        if not isinstance(signers, list) or len(signers) != 3:
+            raise ValueError("Treasury signer set is invalid")
+        index = next(
+            (i for i, signer in enumerate(signers) if _raw_address(str(signer)) == requested),
+            None,
+        )
+        if index is None:
+            raise ValueError("Wallet is not a configured treasury signer")
+        return index
+    except Exception as exc:
+        raise HTTPException(
+            status_code=403,
+            detail="Connect and TON-Proof verify a wallet belonging to the HASSLE 2-of-3 signer set",
+        ) from exc
+
+
+def _validate_withdrawal_multisig_order(order: dict, withdrawal: dict, intent: dict, config: dict) -> dict:
+    from ton_multisig import _raw_address
+    actions = order.get("actions")
+    if (
+        order.get("multisig") != config.get("address")
+        or order.get("threshold") != 2
+        or order.get("signers") != config.get("signers")
+        or order.get("action_count") != 1
+        or not isinstance(actions, list)
+        or len(actions) != 1
+    ):
+        raise HTTPException(status_code=409, detail="Multisig order governance or action count does not match HASSLE")
+    action = actions[0]
+    expected_memo = str(intent["memo"])
+    try:
+        recipient_matches = _raw_address(str(action.get("recipient") or "")) == _raw_address(
+            str(withdrawal["destination_address"])
+        )
+    except Exception:
+        recipient_matches = False
+    if (
+        action.get("kind") != "send_message"
+        or action.get("body_kind") != "text_comment"
+        or action.get("body_fields_decoded") is not True
+        or action.get("send_mode") != 1
+        or action.get("extra_currencies")
+        or action.get("comment") != expected_memo
+        or not recipient_matches
+        or str(action.get("amount_nano") or "") != str(withdrawal["payout_nano"])
+        or order.get("order_payload_hash") != intent["actions_payload_hash"]
+        or int(order.get("expiration_date") or 0) != int(intent["expiration_date"])
+    ):
+        raise HTTPException(status_code=409, detail="On-chain order does not exactly match this GRAM withdrawal")
+    return action
+
+
+@app.post("/api/payments/gram/withdrawals/{withdrawal_id}/multisig/proposal/prepare")
+async def prepare_my_gram_withdrawal_proposal(
+    withdrawal_id: str,
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None),
+):
+    user = _authenticate_telegram_credential(x_telegram_init_data or "")
+    _enforce_user_rate_limit(str(user["id"]), "gram_withdrawal_multisig_proposal", 5, 3600)
+    wallet_address = payload.get("wallet_address")
+    if not isinstance(wallet_address, str) or not wallet_address.strip():
+        raise HTTPException(status_code=422, detail="A connected signer wallet address is required")
+    with marketplace._db() as connection:
+        withdrawal = get_gram_withdrawal(connection, withdrawal_id, str(user["id"]))
+        intent = get_withdrawal_multisig(connection, withdrawal_id)
+    if withdrawal["status"] != "queued":
+        raise HTTPException(status_code=409, detail="Withdrawal is not awaiting its first multisig proposal")
+    if intent is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="A proposal was already prepared for this withdrawal. Verify its on-chain status; do not prepare or send another one.",
+        )
+    treasury, config = await _verified_hassle_withdrawal_multisig()
+    signer_index = _verified_withdrawal_signer_index(str(user["id"]), wallet_address, config)
+    from ton_multisig_transactions import build_native_gram_transfer_actions_boc, build_new_order_payload
+    memo = "HASSLE NFT payout " + str(withdrawal_id)
+    now = int(time.time())
+    expiration = int(intent["expiration_date"]) if intent else now + 900
+    if expiration <= now + 60:
+        raise HTTPException(status_code=409, detail="Prepared multisig proposal has expired; cancel and recreate the withdrawal")
+    try:
+        actions_boc = build_native_gram_transfer_actions_boc(
+            str(withdrawal["destination_address"]), int(withdrawal["payout_nano"]), memo
+        )
+        prepared = build_new_order_payload(
+            actions_boc, signer_index=signer_index, signer_addresses=config["signers"],
+            expiration_date=expiration, now=now,
+        )
+        with marketplace._db() as connection:
+            saved = save_prepared_proposal(
+                connection, withdrawal_id=withdrawal_id, memo=memo,
+                actions_payload_hash=prepared["actions_payload_hash"],
+                signer_address=wallet_address, signer_index=signer_index,
+                expiration_date=expiration,
+            )
+        return {
+            "status": "prepared_unsigned",
+            "withdrawal_id": withdrawal_id,
+            "network": "-239",
+            "signer_wallet": wallet_address,
+            "transaction": {
+                "validUntil": expiration,
+                "network": "-239",
+                "messages": [{
+                    "address": treasury,
+                    "amount": prepared["attached_value_nano"],
+                    "payload": prepared["payload"],
+                }],
+            },
+            "review": {
+                "memo": memo,
+                "recipient": withdrawal["destination_address"],
+                "amount_nano": str(withdrawal["payout_nano"]),
+                "payload_sha256": prepared["payload_sha256"],
+                "actions_payload_hash": prepared["actions_payload_hash"],
+                "signer_index": signer_index,
+                "attached_value_nano": prepared["attached_value_nano"],
+                "requires_independent_second_signer": True,
+            },
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.getLogger("hassle_nft.gram").exception("Could not prepare GRAM withdrawal proposal")
+        raise HTTPException(status_code=409, detail="Could not safely prepare this GRAM withdrawal proposal") from exc
+
+
+@app.post("/api/payments/gram/withdrawals/{withdrawal_id}/multisig/proposal/confirm")
+async def confirm_my_gram_withdrawal_proposal(
+    withdrawal_id: str,
+    x_telegram_init_data: str | None = Header(default=None),
+):
+    user = _authenticate_telegram_credential(x_telegram_init_data or "")
+    _enforce_user_rate_limit(str(user["id"]), "gram_withdrawal_multisig_proposal_confirm", 10, 3600)
+    with marketplace._db() as connection:
+        withdrawal = get_gram_withdrawal(connection, withdrawal_id, str(user["id"]))
+        intent = get_withdrawal_multisig(connection, withdrawal_id)
+    if intent is None:
+        raise HTTPException(status_code=409, detail="Prepare the first signer proposal before confirming it")
+    if withdrawal["status"] != "queued":
+        raise HTTPException(status_code=409, detail="This withdrawal is no longer queued and cannot accept a proposal")
+    treasury, config = await _verified_hassle_withdrawal_multisig()
+    try:
+        from ton_multisig import fetch_ton_multisig_orders
+        orders = await fetch_ton_multisig_orders(treasury, int(config["next_order_seqno"]), limit=50)
+        order = next(
+            (item for item in orders if item.get("order_payload_hash") == intent["actions_payload_hash"]),
+            None,
+        )
+        if order is None:
+            raise HTTPException(status_code=409, detail="Proposal is not indexed yet; wait briefly and check again without resending")
+        _validate_withdrawal_multisig_order(order, withdrawal, intent, config)
+        if order.get("sent_for_execution") is not False:
+            raise HTTPException(status_code=409, detail="New withdrawal order has an unexpected execution state")
+        with marketplace._db() as connection:
+            record_verified_order(
+                connection, withdrawal_id=withdrawal_id,
+                order_seqno=int(order["order_seqno"]), order_address=str(order["address"]),
+                actions_payload_hash=str(order["order_payload_hash"]),
+            )
+            current = get_gram_withdrawal(connection, withdrawal_id, str(user["id"]))
+            if current["status"] == "queued":
+                transition_gram_withdrawal(
+                    connection, withdrawal_id=withdrawal_id, new_status="awaiting_multisig",
+                    event_key=f"{withdrawal_id}:multisig-order-verified",
+                )
+        return {
+            "status": "awaiting_second_signer",
+            "withdrawal_id": withdrawal_id,
+            "order_seqno": int(order["order_seqno"]),
+            "order_address": order["address"],
+            "approvals_num": order.get("approvals_num"),
+            "threshold": order.get("threshold"),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.getLogger("hassle_nft.gram").exception("Could not verify GRAM withdrawal order")
+        raise HTTPException(status_code=503, detail="Could not verify the multisig order on-chain") from exc
+
+
+@app.post("/api/payments/gram/withdrawals/{withdrawal_id}/multisig/approval/prepare")
+async def prepare_my_gram_withdrawal_approval(
+    withdrawal_id: str,
+    payload: dict = Body(...),
+    x_telegram_init_data: str | None = Header(default=None),
+):
+    user = _authenticate_telegram_credential(x_telegram_init_data or "")
+    _enforce_user_rate_limit(str(user["id"]), "gram_withdrawal_multisig_approval", 5, 3600)
+    wallet_address = payload.get("wallet_address")
+    if not isinstance(wallet_address, str) or not wallet_address.strip():
+        raise HTTPException(status_code=422, detail="A connected second signer wallet address is required")
+    with marketplace._db() as connection:
+        withdrawal = get_gram_withdrawal(connection, withdrawal_id, str(user["id"]))
+        intent = get_withdrawal_multisig(connection, withdrawal_id)
+    if (
+        withdrawal["status"] != "awaiting_multisig" or intent is None
+        or not intent.get("order_seqno") or intent.get("status") != "order_verified"
+    ):
+        raise HTTPException(status_code=409, detail="Withdrawal does not have an unapproved verified multisig order")
+    treasury, config = await _verified_hassle_withdrawal_multisig()
+    signer_index = _verified_withdrawal_signer_index(str(user["id"]), wallet_address, config)
+    if signer_index == int(intent["first_signer_index"]):
+        raise HTTPException(status_code=403, detail="The second approval must use a different signer wallet")
+    try:
+        from ton_multisig import fetch_ton_multisig_orders
+        from ton_multisig_transactions import build_order_approve_payload
+        orders = await fetch_ton_multisig_orders(
+            treasury, int(config["next_order_seqno"]),
+            order_seqnos=[int(intent["order_seqno"])],
+        )
+        order = orders[0] if orders else None
+        if order is None:
+            raise HTTPException(status_code=404, detail="Verified multisig order could not be found")
+        _validate_withdrawal_multisig_order(order, withdrawal, intent, config)
+        now = int(time.time())
+        expiration = order.get("expiration_date")
+        if order.get("sent_for_execution") is not False or not isinstance(expiration, int) or expiration <= now + 30:
+            raise HTTPException(status_code=409, detail="Multisig order is already executing or expired")
+        approvals = order.get("approvals")
+        if not isinstance(approvals, list) or len(approvals) != 3:
+            raise HTTPException(status_code=409, detail="Order approval state could not be verified")
+        if approvals[signer_index].get("approved") is True:
+            raise HTTPException(status_code=409, detail="This signer has already approved the order")
+        prepared = build_order_approve_payload(signer_index=signer_index)
+        with marketplace._db() as connection:
+            save_prepared_approval(
+                connection, withdrawal_id=withdrawal_id,
+                signer_address=wallet_address, signer_index=signer_index,
+            )
+        valid_until = min(expiration, now + 300)
+        return {
+            "status": "prepared_unsigned_approval",
+            "withdrawal_id": withdrawal_id,
+            "order_seqno": int(order["order_seqno"]),
+            "signer_wallet": wallet_address,
+            "network": "-239",
+            "transaction": {
+                "validUntil": valid_until,
+                "network": "-239",
+                "messages": [{
+                    "address": order["address"],
+                    "amount": prepared["attached_value_nano"],
+                    "payload": prepared["payload"],
+                }],
+            },
+            "review": {
+                "signer_index": signer_index,
+                "threshold": 2,
+                "approvals_num": order.get("approvals_num"),
+                "memo": intent["memo"],
+                "recipient": withdrawal["destination_address"],
+                "amount_nano": str(withdrawal["payout_nano"]),
+                "payload_sha256": prepared["payload_sha256"],
+                "requires_explicit_wallet_confirmation": True,
+            },
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.getLogger("hassle_nft.gram").exception("Could not prepare GRAM withdrawal approval")
+        raise HTTPException(status_code=503, detail="Could not safely prepare the second signer approval") from exc
+
+
+@app.post("/api/payments/gram/withdrawals/{withdrawal_id}/multisig/approval/confirm")
+async def confirm_my_gram_withdrawal_approval(
+    withdrawal_id: str,
+    x_telegram_init_data: str | None = Header(default=None),
+):
+    user = _authenticate_telegram_credential(x_telegram_init_data or "")
+    _enforce_user_rate_limit(str(user["id"]), "gram_withdrawal_multisig_approval_confirm", 10, 3600)
+    with marketplace._db() as connection:
+        withdrawal = get_gram_withdrawal(connection, withdrawal_id, str(user["id"]))
+        intent = get_withdrawal_multisig(connection, withdrawal_id)
+    if intent is None or intent["status"] not in {"approval_prepared", "approval_submitted"}:
+        raise HTTPException(status_code=409, detail="Second signer approval has not been prepared")
+    treasury, config = await _verified_hassle_withdrawal_multisig()
+    try:
+        from ton_multisig import fetch_ton_multisig_orders
+        orders = await fetch_ton_multisig_orders(treasury, int(config["next_order_seqno"]), limit=50)
+        order = next((item for item in orders if int(item.get("order_seqno", -1)) == int(intent["order_seqno"])), None)
+        if order is None:
+            raise HTTPException(status_code=404, detail="Multisig order could not be found")
+        _validate_withdrawal_multisig_order(order, withdrawal, intent, config)
+        approvals = order.get("approvals")
+        signer_index = int(intent["second_signer_index"])
+        if (
+            order.get("sent_for_execution") is not True
+            or int(order.get("approvals_num") or 0) < 2
+            or not isinstance(approvals, list)
+            or len(approvals) != 3
+            or approvals[signer_index].get("approved") is not True
+        ):
+            raise HTTPException(status_code=409, detail="Second approval is not yet confirmed on-chain; check again without resending")
+        with marketplace._db() as connection:
+            mark_approval_submitted(connection, withdrawal_id=withdrawal_id)
+        return {
+            "status": "awaiting_chain_confirmation",
+            "withdrawal_id": withdrawal_id,
+            "order_seqno": int(order["order_seqno"]),
+            "approvals_num": int(order["approvals_num"]),
+        }
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logging.getLogger("hassle_nft.gram").exception("Could not verify GRAM withdrawal approval")
+        raise HTTPException(status_code=503, detail="Could not verify second signer approval on-chain") from exc
 
 
 @app.post("/api/payments/gram/withdrawals/{withdrawal_id}/cancel")
@@ -754,6 +1111,19 @@ async def cancel_my_gram_withdrawal(
             withdrawal = get_gram_withdrawal(connection, withdrawal_id, str(user["id"]))
             if withdrawal["status"] != "queued":
                 raise HTTPException(status_code=409, detail="Only queued GRAM withdrawals can be cancelled")
+            multisig_intent = get_withdrawal_multisig(connection, withdrawal_id)
+            if multisig_intent is not None:
+                if (
+                    multisig_intent["status"] != "proposal_prepared"
+                    or int(multisig_intent["expiration_date"]) > int(time.time())
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="A multisig proposal exists or may still be submitted; wait until its expiry before cancelling",
+                    )
+                set_withdrawal_multisig_status(
+                    connection, withdrawal_id=withdrawal_id, status="expired"
+                )
             result = transition_gram_withdrawal(
                 connection, withdrawal_id=withdrawal_id, new_status="cancelled",
                 event_key=f"{withdrawal_id}:user-cancel:{user['id']}",
@@ -1626,6 +1996,218 @@ async def _run_marketplace_expiry_sweeper():
         await asyncio.sleep(60)
 
 
+
+
+def _extract_outgoing_native_gram_messages(transaction: dict) -> list[dict]:
+    """Extract only successful, decoded native-coin outgoing messages."""
+    if (
+        not isinstance(transaction, dict)
+        or transaction.get("success") is not True
+        or transaction.get("aborted") is not False
+    ):
+        return []
+    tx_hash = str(transaction.get("hash") or transaction.get("transaction_hash") or "").strip()
+    tx_lt = str(transaction.get("lt") or transaction.get("logical_time") or "").strip()
+    if not tx_hash or not tx_lt:
+        return []
+    incoming = transaction.get("in_msg") or transaction.get("in_message")
+    if not isinstance(incoming, dict):
+        return []
+    try:
+        inbound_source = _canonical_address(_provider_address(incoming.get("source") or incoming.get("src")))
+    except Exception:
+        return []
+    out_messages = transaction.get("out_msgs") or transaction.get("out_messages") or []
+    if not isinstance(out_messages, list):
+        return []
+    results = []
+    for message in out_messages:
+        if not isinstance(message, dict) or message.get("bounced") is True:
+            continue
+        destination = message.get("destination") or message.get("dest")
+        try:
+            recipient = _canonical_address(_provider_address(destination))
+            amount_nano = int(str(message.get("value")))
+        except Exception:
+            continue
+        if amount_nano <= 0:
+            continue
+        content = message.get("message_content")
+        if not isinstance(content, dict):
+            content = {}
+        decoded = message.get("decoded_body")
+        if not isinstance(decoded, dict):
+            decoded = content.get("decoded")
+        if not isinstance(decoded, dict):
+            decoded = {}
+        msg_data = message.get("msg_data")
+        if not isinstance(msg_data, dict):
+            msg_data = {}
+        memo = (
+            message.get("comment") or message.get("message")
+            or decoded.get("text") or decoded.get("comment")
+            or content.get("text") or content.get("message")
+            or msg_data.get("text") or msg_data.get("message") or ""
+        )
+        results.append({
+            "tx_hash": tx_hash,
+            "tx_lt": tx_lt,
+            "inbound_source_address": inbound_source,
+            "utime": int(transaction.get("utime") or transaction.get("timestamp") or 0),
+            "recipient_address": recipient,
+            "amount_nano": amount_nano,
+            "memo": str(memo).strip(),
+        })
+    return results
+
+
+async def _run_gram_withdrawal_multisig_observer():
+    """Reconcile withdrawals only after the exact 2-of-3 order and outgoing transfer are on-chain."""
+    logger = logging.getLogger("hassle_nft.gram")
+    while True:
+        try:
+            if (
+                os.getenv("HASSLE_TON_WITHDRAWAL_EXECUTION_ENABLED", "").strip() == "1"
+                and os.getenv("TONAPI_TOKEN", "").strip()
+            ):
+                treasury, config = await _verified_hassle_withdrawal_multisig()
+                with marketplace._db() as connection:
+                    pending = list_active_withdrawal_multisig(connection, limit=200)
+                if pending:
+                    from ton_multisig import fetch_ton_multisig_orders
+                    order_seqnos = [
+                        int(item["order_seqno"]) for item in pending
+                        if item.get("order_seqno") is not None
+                    ]
+                    orders = await fetch_ton_multisig_orders(
+                        treasury, int(config["next_order_seqno"]),
+                        order_seqnos=order_seqnos,
+                    ) if order_seqnos else []
+                    by_seqno = {int(item["order_seqno"]): item for item in orders}
+                    now = int(time.time())
+                    transactions: list[dict] = []
+                    should_scan_chain = any(
+                        (by_seqno.get(int(item["order_seqno"]) if item.get("order_seqno") is not None else -1) or {}).get("sent_for_execution") is True
+                        for item in pending
+                    )
+                    if should_scan_chain:
+                        token = os.getenv("TONAPI_TOKEN", "").strip()
+                        base_url = "https://tonapi.io"
+                        before_lt = None
+                        oldest_pending = min(int(item["withdrawal_created_at"]) for item in pending)
+                        async with httpx.AsyncClient(
+                            timeout=20,
+                            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                        ) as client:
+                            for _page in range(20):
+                                params = {"limit": 100}
+                                if before_lt:
+                                    params["before_lt"] = before_lt
+                                response = await client.get(
+                                    f"{base_url}/v2/blockchain/accounts/{_canonical_address(treasury)}/transactions",
+                                    params=params,
+                                )
+                                response.raise_for_status()
+                                body = response.json()
+                                page = body if isinstance(body, list) else body.get("transactions", [])
+                                if not page:
+                                    break
+                                transactions.extend(page)
+                                oldest = min(
+                                    (int(tx.get("utime") or tx.get("timestamp") or now) for tx in page if isinstance(tx, dict)),
+                                    default=now,
+                                )
+                                oldest_lt = min(
+                                    (int(tx.get("lt") or tx.get("logical_time") or 0) for tx in page if isinstance(tx, dict)),
+                                    default=0,
+                                )
+                                if oldest <= oldest_pending or not oldest_lt:
+                                    break
+                                before_lt = str(oldest_lt)
+                    for item in pending:
+                        withdrawal_id = str(item["withdrawal_id"])
+                        order_seqno = int(item["order_seqno"]) if item.get("order_seqno") is not None else -1
+                        order = by_seqno.get(order_seqno)
+                        if order is None:
+                            continue
+                        withdrawal = {
+                            "id": withdrawal_id,
+                            "destination_address": item["destination_address"],
+                            "payout_nano": item["payout_nano"],
+                        }
+                        intent = item
+                        try:
+                            _validate_withdrawal_multisig_order(order, withdrawal, intent, config)
+                        except HTTPException:
+                            logger.error("GRAM withdrawal %s order no longer matches its verified reservation", withdrawal_id)
+                            continue
+                        expiration = order.get("expiration_date")
+                        if (
+                            order.get("sent_for_execution") is False
+                            and isinstance(expiration, int)
+                            and expiration <= now
+                            and item.get("withdrawal_status") == "awaiting_multisig"
+                        ):
+                            with marketplace._db() as connection:
+                                transition_gram_withdrawal(
+                                    connection, withdrawal_id=withdrawal_id, new_status="failed",
+                                    event_key=f"{withdrawal_id}:verified-multisig-expiry",
+                                    failure_code="multisig_order_expired",
+                                    multisig_failure_verified=True,
+                                )
+                                set_withdrawal_multisig_status(
+                                    connection, withdrawal_id=withdrawal_id, status="expired"
+                                )
+                            continue
+                        if order.get("sent_for_execution") is not True or int(order.get("approvals_num") or 0) < 2:
+                            continue
+                        if item.get("status") != "approval_submitted" and item.get("status") != "order_verified":
+                            continue
+                        try:
+                            expected_recipient = _canonical_address(str(item["destination_address"]))
+                            expected_order_address = _canonical_address(str(item["order_address"]))
+                        except Exception:
+                            continue
+                        matches = []
+                        for transaction in transactions:
+                            for outgoing in _extract_outgoing_native_gram_messages(transaction):
+                                if (
+                                    outgoing["memo"] == item["memo"]
+                                    and outgoing["inbound_source_address"] == expected_order_address
+                                    and outgoing["recipient_address"] == expected_recipient
+                                    and outgoing["amount_nano"] == int(item["payout_nano"])
+                                    and outgoing["utime"] >= int(item["withdrawal_created_at"])
+                                ):
+                                    matches.append(outgoing)
+                        if len(matches) != 1:
+                            continue
+                        event = matches[0]
+                        with marketplace._db() as connection:
+                            current = get_gram_withdrawal(connection, withdrawal_id, str(item["user_id"]))
+                            if current["status"] == "awaiting_multisig":
+                                transition_gram_withdrawal(
+                                    connection, withdrawal_id=withdrawal_id, new_status="submitted",
+                                    event_key=f"{withdrawal_id}:chain-submitted:{event['tx_hash']}:{event['tx_lt']}",
+                                    chain_tx_hash=event["tx_hash"], chain_lt=event["tx_lt"],
+                                    chain_submission_verified=True,
+                                )
+                            current = get_gram_withdrawal(connection, withdrawal_id, str(item["user_id"]))
+                            if current["status"] == "submitted":
+                                transition_gram_withdrawal(
+                                    connection, withdrawal_id=withdrawal_id, new_status="confirmed",
+                                    event_key=f"{withdrawal_id}:chain-confirmed:{event['tx_hash']}:{event['tx_lt']}",
+                                    chain_confirmation_verified=True,
+                                )
+                            set_withdrawal_multisig_status(
+                                connection, withdrawal_id=withdrawal_id, status="executed"
+                            )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.warning("GRAM withdrawal multisig observer iteration failed", exc_info=True)
+        await asyncio.sleep(20)
+
+
 @app.on_event("startup")
 async def start_services():
     global _telegram_bot, _telegram_dispatcher, _telegram_webhook_secret, _deal_expiry_task, _gram_deposit_task
@@ -1635,8 +2217,11 @@ async def start_services():
     with marketplace._db() as connection:
         initialize_gram_deposit_schema(connection)
         initialize_gram_withdrawal_schema(connection)
+        initialize_gram_withdrawal_multisig_schema(connection)
     _deal_expiry_task = asyncio.create_task(_run_marketplace_expiry_sweeper())
     _gram_deposit_task = asyncio.create_task(_run_gram_deposit_indexer())
+    global _gram_withdrawal_multisig_task
+    _gram_withdrawal_multisig_task = asyncio.create_task(_run_gram_withdrawal_multisig_observer())
     # Emit a privacy-safe inventory of the actual mounted SQLite database.
     # This records schema metadata and row counts only, never row contents.
     with marketplace._db() as connection:
@@ -1681,7 +2266,14 @@ async def start_services():
 
 @app.on_event("shutdown")
 async def stop_services():
-    global _telegram_bot, _deal_expiry_task, _gram_deposit_task
+    global _telegram_bot, _deal_expiry_task, _gram_deposit_task, _gram_withdrawal_multisig_task
+    if _gram_withdrawal_multisig_task is not None:
+        _gram_withdrawal_multisig_task.cancel()
+        try:
+            await _gram_withdrawal_multisig_task
+        except asyncio.CancelledError:
+            pass
+        _gram_withdrawal_multisig_task = None
     if _gram_deposit_task is not None:
         _gram_deposit_task.cancel()
         try:
