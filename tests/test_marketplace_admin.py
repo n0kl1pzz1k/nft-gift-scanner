@@ -181,6 +181,35 @@ class MarketplaceAdminConsoleTests(unittest.TestCase):
         self.assertEqual(response.status_code, 409, response.text)
         self.assertIn("not configured", response.json()["detail"].lower())
 
+    def test_multisig_approval_requires_wallet_linked_to_admin_telegram_account(self):
+        signers = [
+            "0:372b63c65f2a2d81af7d7a7d995c4fcd7bdc18e6efa50b4ee840ae9b45dc6d10",
+            "0:eacaac33e932a8b67ae31e712d5a7969660130363e48e789f96c03a6162bc147",
+            "0:8ede0858321e76adb84ee65790431bb800050acfc0ee5b6c1255e65137f3221c",
+        ]
+        treasury = "0:" + "aa" * 32
+        config = {
+            "address": treasury, "threshold": 2, "signers": signers,
+            "proposers": [], "next_order_seqno": 5,
+        }
+        with patch.dict(os.environ, {
+            "HASSLE_TON_MULTISIG_EXPECTED_ADDRESS": treasury,
+            "HASSLE_TON_MULTISIG_CODE_HASH": "a" * 64,
+        }, clear=False), patch(
+            "ton_multisig.fetch_ton_multisig_config", return_value=config
+        ), patch(
+            "ton_multisig.is_two_of_three_multisig", return_value=True
+        ), patch(
+            "ton_connect.list_verified_wallets", return_value=[]
+        ):
+            response = self.client.post(
+                "/api/marketplace/admin/treasury/orders/4/approve/prepare",
+                headers=self.headers(self.admin_token),
+                json={"wallet_address": signers[0]},
+            )
+        self.assertEqual(response.status_code, 403, response.text)
+        self.assertIn("TON-Proof verified", response.json()["detail"])
+
     def test_multisig_order_approval_fails_closed_without_completed_reserved_deal(self):
         signers = [
             "0:372b63c65f2a2d81af7d7a7d995c4fcd7bdc18e6efa50b4ee840ae9b45dc6d10",
