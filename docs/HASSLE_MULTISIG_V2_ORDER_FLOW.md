@@ -43,5 +43,6 @@ approve. No signing or execution endpoint is exposed.
 
 Live order creation and approval remain disabled until the exact multisig
 contract is initialized on mainnet and the read-only treasury endpoint
-verifies the live code/data hashes and signer set. An expected address or a
-successful contract compilation is not proof of deployment.
+verifies the pinned code hash and exact live signer set, threshold, and
+proposer policy. The mutable account data hash is not pinned. An expected
+address or a successful contract compilation is not proof of deployment.
