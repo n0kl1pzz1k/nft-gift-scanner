@@ -464,7 +464,6 @@
         {/each}
       </div>
     {/if}
-    </div>
   {:else}
     <button class="ton-wallet-button" type="button" onclick={connectWallet} disabled={busy || !authToken || !tonConnect}>
       <GramToken size={20} />
