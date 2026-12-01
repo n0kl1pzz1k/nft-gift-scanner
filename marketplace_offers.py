@@ -2700,14 +2700,17 @@ def create_marketplace_offers_router(
             raise HTTPException(status_code=503, detail="Manual 2-of-3 TON multisig custody policy must be acknowledged")
         token = os.getenv("TONAPI_TOKEN", "").strip()
         treasury = os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip()
-        if not token or not treasury:
-            raise HTTPException(status_code=503, detail="TON payout verification or treasury is not configured")
+        expected_treasury = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
+        if not token or not treasury or not expected_treasury:
+            raise HTTPException(status_code=503, detail="TON payout verification or pinned treasury is not configured")
         try:
             treasury_raw = normalise_ton_address(treasury)
+            if normalise_ton_address(expected_treasury) != treasury_raw:
+                raise ValueError("Configured treasury does not match the pinned multisig address")
         except Exception as exc:
             raise HTTPException(status_code=503, detail="Configured TON treasury address is invalid") from exc
         with _db() as conn:
-            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{treasury}")
+            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{expected_treasury}")
             deal = conn.execute(
                 select_for_update(conn, "SELECT * FROM marketplace_deals WHERE id=?"),
                 (deal_id,),
@@ -2769,7 +2772,7 @@ def create_marketplace_offers_router(
                     raise HTTPException(status_code=409, detail="Internal GRAM escrow must not also have a confirmed external TON payment")
                 try:
                     funding = _verified_internal_gram_escrow_funding(
-                        conn, deal_id=deal_id, expected_treasury=treasury,
+                        conn, deal_id=deal_id, expected_treasury=expected_treasury,
                     )
                     payment_amount = funding["amount"]
                 except Exception as exc:
@@ -2895,7 +2898,7 @@ def create_marketplace_offers_router(
 
         now = int(time.time())
         with _db() as conn:
-            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{treasury}")
+            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{expected_treasury}")
             locked = conn.execute(
                 select_for_update(conn, "SELECT * FROM marketplace_deals WHERE id=?"),
                 (deal_id,),
@@ -2973,7 +2976,7 @@ def create_marketplace_offers_router(
                     event_type="payout_released",
                     event_key=f"{deal_id}:ton-payout:{payload.transaction_hash}",
                     event_data={
-                        "provider": "ton_multisig",
+                        "provider": "ton",
                         "funding_source": funding_source,
                         "provider_reference": payload.transaction_hash,
                         "seller_telegram_id": str(locked["listing_owner_id"]),
