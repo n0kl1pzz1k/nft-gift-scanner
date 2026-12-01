@@ -95,7 +95,7 @@ def _verified_internal_gram_escrow_funding(
     }
     expected_entries = {
         ("user_balance", buyer_id, "debit", "TON", format(amount.normalize(), "f")),
-        ("escrow", str(deal_id), "credit", "TON", format(amount, "f")),
+        ("escrow", str(deal_id), "credit", "TON", format(amount.normalize(), "f")),
     }
     if len(entries) != 2 or actual_entries != expected_entries:
         raise ValueError("Internal GRAM escrow ledger entries do not match")
