@@ -233,8 +233,8 @@ def set_withdrawal_multisig_status(
             return data
         if status == "executed" and data["status"] not in {"order_verified", "approval_prepared", "approval_submitted"}:
             raise PaymentStateError("Withdrawal is not awaiting verified chain execution")
-        if status == "expired" and data["status"] not in {"order_verified", "approval_prepared", "approval_submitted"}:
-            raise PaymentStateError("Withdrawal has no verified multisig order to expire")
+        if status == "expired" and data["status"] not in {"proposal_prepared", "order_verified", "approval_prepared", "approval_submitted"}:
+            raise PaymentStateError("Withdrawal has no multisig proposal to expire")
         conn.execute(
             "UPDATE gram_withdrawal_multisig SET status=?,updated_at=? WHERE withdrawal_id=?",
             (status, timestamp, str(withdrawal_id)),
