@@ -16,6 +16,7 @@ from gram_withdrawals import (
     initialize_gram_withdrawal_schema,
 )
 from marketplace_payments import initialize_sqlite_payment_schema, post_ledger_transaction
+from app import _extract_outgoing_native_gram_messages
 
 
 DESTINATION = "0:" + "11" * 32
@@ -172,3 +173,26 @@ def test_expiry_requires_a_persisted_multisig_proposal():
     )
     assert expired["status"] == "expired"
     conn.close()
+
+
+def test_outgoing_observer_requires_successful_non_aborted_exact_message():
+    tx = {
+        "success": True,
+        "aborted": False,
+        "hash": "chain-hash",
+        "lt": "123456",
+        "utime": 2000,
+        "out_msgs": [{
+            "destination": {"address": DESTINATION},
+            "value": "990000000",
+            "bounced": False,
+            "decoded_body": {"text": "HASSLE NFT payout gw_test"},
+        }],
+    }
+    messages = _extract_outgoing_native_gram_messages(tx)
+    assert len(messages) == 1
+    assert messages[0]["recipient_address"] == DESTINATION
+    assert messages[0]["amount_nano"] == 990000000
+    assert messages[0]["memo"] == "HASSLE NFT payout gw_test"
+    assert _extract_outgoing_native_gram_messages({**tx, "aborted": True}) == []
+    assert _extract_outgoing_native_gram_messages({k: v for k, v in tx.items() if k != "aborted"}) == []
