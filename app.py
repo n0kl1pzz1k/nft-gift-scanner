@@ -757,8 +757,11 @@ async def _verified_hassle_withdrawal_multisig():
     expected = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
     treasury = os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip()
     network = os.getenv("HASSLE_TON_NETWORK", "mainnet").strip().lower()
-    if not expected or not treasury or network != "mainnet":
-        raise HTTPException(status_code=503, detail="HASSLE Mainnet multisig is not configured")
+    if (
+        not expected or not treasury or network != "mainnet"
+        or os.getenv("HASSLE_TON_WITHDRAWAL_EXECUTION_ENABLED", "").strip() != "1"
+    ):
+        raise HTTPException(status_code=503, detail="HASSLE Mainnet GRAM withdrawal execution is not enabled")
     try:
         from ton_multisig import _raw_address, fetch_ton_multisig_config, is_two_of_three_multisig
         if _raw_address(treasury) != _raw_address(expected):
@@ -921,6 +924,8 @@ async def confirm_my_gram_withdrawal_proposal(
         intent = get_withdrawal_multisig(connection, withdrawal_id)
     if intent is None:
         raise HTTPException(status_code=409, detail="Prepare the first signer proposal before confirming it")
+    if withdrawal["status"] != "queued":
+        raise HTTPException(status_code=409, detail="This withdrawal is no longer queued and cannot accept a proposal")
     treasury, config = await _verified_hassle_withdrawal_multisig()
     try:
         from ton_multisig import fetch_ton_multisig_orders
