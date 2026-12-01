@@ -675,7 +675,7 @@ async def create_gram_withdrawal_request(
 
     # Never reserve a user's balance against a merely configured address.
     # Before accepting withdrawal requests, verify the live Mainnet contract,
-    # its pinned code/data hashes and the exact 2-of-3 signer policy.
+    # its pinned contract code hash and the exact live 2-of-3 signer policy.
     if (
         network != "mainnet"
         or payout_mode != "manual_multisig_2_of_3"
