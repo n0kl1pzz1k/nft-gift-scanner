@@ -41,8 +41,7 @@ def create_marketplace_admin_router(verify_admin):
         admin_user(x_telegram_init_data, "treasury_read")
         expected_address = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
         code_hash = os.getenv("HASSLE_TON_MULTISIG_CODE_HASH", "").strip().lower()
-        data_hash = os.getenv("HASSLE_TON_MULTISIG_DATA_HASH", "").strip().lower()
-        if not (expected_address and code_hash and data_hash):
+        if not (expected_address and code_hash):
             return {
                 "status": "configuration_missing",
                 "network": "mainnet",
