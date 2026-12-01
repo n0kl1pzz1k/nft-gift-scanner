@@ -231,8 +231,8 @@ def set_withdrawal_multisig_status(
         if data["status"] == status:
             conn.rollback()
             return data
-        if status == "executed" and data["status"] != "approval_submitted":
-            raise PaymentStateError("Withdrawal is not awaiting chain execution")
+        if status == "executed" and data["status"] not in {"order_verified", "approval_prepared", "approval_submitted"}:
+            raise PaymentStateError("Withdrawal is not awaiting verified chain execution")
         if status == "expired" and data["status"] not in {"order_verified", "approval_prepared", "approval_submitted"}:
             raise PaymentStateError("Withdrawal has no verified multisig order to expire")
         conn.execute(
