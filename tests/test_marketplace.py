@@ -100,6 +100,154 @@ class SharedMarketplaceTests(unittest.TestCase):
         self.assertEqual(traits["backdrop"]["colors"]["center"], "#112233")
         self.assertEqual(traits["serial_number"], "93222")
 
+    def test_gram_balance_checkout_debits_once_and_rejects_insufficient_balance(self):
+        seller_headers = {"X-Telegram-Init-Data": "user-a"}
+        buyer_headers = {"X-Telegram-Init-Data": "user-b"}
+        treasury = "0:" + "e" * 64
+        seller_wallet = "0:" + "1" * 64
+        buyer_wallet = "0:" + "2" * 64
+        signers = ["0:" + char * 64 for char in ("3", "4", "5")]
+        with marketplace._db() as conn:
+            for telegram_id, address in (("101", seller_wallet), ("202", buyer_wallet)):
+                conn.execute(
+                    """INSERT INTO verified_wallets
+                       (network,address,telegram_id,public_key,state_init_hash,created_at,last_verified_at,revoked_at)
+                       VALUES ('-239',?,?,?,?,1,1,NULL)""",
+                    (address, telegram_id, "ab" * 32, "cd" * 32),
+                )
+            post_ledger_transaction(
+                conn,
+                idempotency_key="gram-checkout-test-deposit",
+                reference_type="payment_intent",
+                reference_id="gram-checkout-test-deposit",
+                currency="TON",
+                debit_account=("external_chain", f"mainnet:{treasury}"),
+                credit_account=("user_balance", "202"),
+                debit_amount="10",
+                credit_amount="10",
+                now=1700000000,
+            )
+            conn.commit()
+
+        assets = []
+        for suffix, title in (("a", "Checkout TON NFT Gift"), ("b", "Second TON NFT Gift")):
+            assets.append(marketplace.register_verified_asset(
+                source="ton_nft",
+                external_asset_id="0:" + suffix * 64,
+                owner_telegram_id="101",
+                title=title,
+                asset_type="gift",
+                image_url="",
+                verification_method="ton_connect_proof",
+                verification_reference=f"gram-balance-checkout-reference-{suffix}",
+            ))
+
+        with patch.dict(os.environ, {
+            "HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED": "1",
+            "HASSLE_TON_NETWORK": "mainnet",
+            "HASSLE_TON_CUSTODY_ACKNOWLEDGED": "1",
+            "HASSLE_TON_PAYOUT_MODE": "manual_multisig_2_of_3",
+            "HASSLE_TON_TREASURY_ADDRESS": treasury,
+            "HASSLE_TON_MULTISIG_EXPECTED_ADDRESS": treasury,
+            "HASSLE_TON_CHECKOUT_ENABLED": "0",
+            "TONAPI_TOKEN": "test-token",
+            "PAYMENT_SUPPORT_CONTACT": "@hassle_support",
+        }):
+            listings = []
+            for asset, price in zip(assets, ("1.25", "9")):
+                listing = self.client.post(
+                    "/api/marketplace/orders",
+                    headers=seller_headers,
+                    json={
+                        "kind": "listing", "asset_id": asset["id"],
+                        "title": asset["title"], "price": price, "currency": "TON",
+                    },
+                )
+                self.assertEqual(listing.status_code, 201, listing.text)
+                listings.append(listing.json()["item"]["id"])
+
+            deals = []
+            for index, order_id in enumerate(listings):
+                bought = self.client.post(
+                    f"/api/marketplace/orders/{order_id}/buy-now",
+                    headers=buyer_headers,
+                    json={"idempotency_key": f"gram-balance-buy-now-{index:02d}"},
+                )
+                self.assertEqual(bought.status_code, 201, bought.text)
+                deals.append(bought.json()["deal_id"])
+
+            config = {
+                "address": treasury, "threshold": 2,
+                "signers": signers, "proposers": [],
+            }
+            with patch("ton_multisig.fetch_ton_multisig_config", new=AsyncMock(return_value=config)), patch(
+                "ton_nft_inventory.fetch_nft_owner",
+                new=AsyncMock(side_effect=[
+                    {"owner_address": seller_wallet, "is_scam": False},
+                    {"owner_address": seller_wallet, "is_scam": False},
+                ]),
+            ):
+                first = self.client.post(
+                    f"/api/marketplace/deals/{deals[0]}/gram-balance-checkout",
+                    headers=buyer_headers,
+                    json={"idempotency_key": "gram-balance-payment-key-0001"},
+                )
+                self.assertEqual(first.status_code, 200, first.text)
+                self.assertEqual(first.json()["status"], "paid")
+                self.assertEqual(first.json()["currency"], "GRAM")
+                self.assertEqual(first.json()["amount"], "1.25")
+
+                replay = self.client.post(
+                    f"/api/marketplace/deals/{deals[0]}/gram-balance-checkout",
+                    headers=buyer_headers,
+                    json={"idempotency_key": "gram-balance-payment-key-0001"},
+                )
+                self.assertEqual(replay.status_code, 200, replay.text)
+                self.assertTrue(replay.json()["idempotent_replay"])
+
+                insufficient = self.client.post(
+                    f"/api/marketplace/deals/{deals[1]}/gram-balance-checkout",
+                    headers=buyer_headers,
+                    json={"idempotency_key": "gram-balance-payment-key-0002"},
+                )
+                self.assertEqual(insufficient.status_code, 409, insufficient.text)
+                self.assertIn("Insufficient", insufficient.json()["detail"])
+
+        with marketplace._db() as conn:
+            deal_status = conn.execute(
+                "SELECT status FROM marketplace_deals WHERE id=?", (deals[0],)
+            ).fetchone()["status"]
+            balance_rows = conn.execute(
+                """SELECT direction,amount FROM marketplace_ledger_entries
+                   WHERE account_type='user_balance' AND account_id='202' AND currency='TON'"""
+            ).fetchall()
+            funded_events = conn.execute(
+                """SELECT event_data FROM marketplace_escrow_events
+                   WHERE deal_id=? AND event_type='escrow_funded'""",
+                (deals[0],),
+            ).fetchall()
+            payment_count = conn.execute(
+                "SELECT COUNT(*) FROM marketplace_ledger_transactions WHERE idempotency_key LIKE 'gram-balance-checkout:%'"
+            ).fetchone()[0]
+            remaining = sum(
+                (Decimal(str(row["amount"])) if row["direction"] == "credit" else -Decimal(str(row["amount"])))
+                for row in balance_rows
+            )
+            self.assertEqual(deal_status, "paid")
+            self.assertEqual(remaining, Decimal("8.75"))
+            self.assertEqual(len(funded_events), 1)
+            self.assertEqual(payment_count, 1)
+            funding_data = json.loads(funded_events[0]["event_data"])
+            self.assertEqual(funding_data["provider"], "internal_gram_balance")
+            verified_funding = marketplace_offers._verified_internal_gram_escrow_funding(
+                conn, deal_id=deals[0], expected_treasury=treasury,
+            )
+            self.assertEqual(verified_funding["amount"], Decimal("1.25"))
+            second_status = conn.execute(
+                "SELECT status FROM marketplace_deals WHERE id=?", (deals[1],)
+            ).fetchone()["status"]
+            self.assertEqual(second_status, "payment_not_enabled")
+
     def _create_stars_deal_with_intent(self):
         seller_headers = {"X-Telegram-Init-Data": "user-a"}
         buyer_headers = {"X-Telegram-Init-Data": "user-b"}
