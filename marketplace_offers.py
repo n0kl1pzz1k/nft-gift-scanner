@@ -2585,6 +2585,17 @@ def create_marketplace_offers_router(
             if locked_deal is None or locked_deal["status"] != "completed":
                 conn.rollback()
                 raise HTTPException(status_code=409, detail="Deal state changed while preparing the payout")
+            if funding_data.get("provider") == "internal_gram_balance":
+                try:
+                    funding = _verified_internal_gram_escrow_funding(
+                        conn, deal_id=deal_id, expected_treasury=expected_treasury,
+                    )
+                except Exception as exc:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Treasury liquidity changed while preparing the GRAM payout") from exc
+                if funding["amount"] != payable_amount:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Internal GRAM funding changed while preparing the payout")
             if conn.execute(
                 "SELECT 1 FROM marketplace_escrow_events WHERE deal_id=? AND event_type='payout_released' LIMIT 1",
                 (deal_id,),
