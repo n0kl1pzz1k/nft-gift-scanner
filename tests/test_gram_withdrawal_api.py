@@ -105,9 +105,9 @@ class GramWithdrawalApiTests(unittest.TestCase):
         with marketplace._db() as conn:
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM gram_withdrawals").fetchone()[0], 0)
 
-    def test_verified_multisig_withdrawal_is_user_scoped_and_cancellable(self):
-        with patch.dict(os.environ, self._env(), clear=False), \
-             patch("ton_multisig.fetch_ton_multisig_config", new=AsyncMock(return_value={"address": TREASURY})), \
+    def test_verified_treasury_does_not_reserve_funds_before_execution_is_operational(self):
+        with patch.dict(os.environ, self._env(), clear=False), \\
+             patch("ton_multisig.fetch_ton_multisig_config", new=AsyncMock(return_value={"address": TREASURY})), \\
              patch("ton_multisig.is_two_of_three_multisig", return_value=True):
             response = self.client.post(
                 "/api/payments/gram/withdrawals",
@@ -115,35 +115,14 @@ class GramWithdrawalApiTests(unittest.TestCase):
                 json={
                     "amount_gram": "1",
                     "destination_address": DESTINATION,
-                    "idempotency_key": "verified-treasury",
+                    "idempotency_key": "verified-but-not-executable",
                 },
             )
-        self.assertEqual(response.status_code, 200, response.text)
-        withdrawal_id = response.json()["id"]
-        self.assertEqual(response.json()["status"], "queued")
-        self.assertEqual(self._balance(), 9)
-
-        owner_headers = {"X-Telegram-Init-Data": self.owner_session}
-        other_headers = {"X-Telegram-Init-Data": self.other_session}
-        owner_list = self.client.get("/api/payments/gram/withdrawals", headers=owner_headers)
-        other_list = self.client.get("/api/payments/gram/withdrawals", headers=other_headers)
-        self.assertEqual([item["id"] for item in owner_list.json()["items"]], [withdrawal_id])
-        self.assertEqual(other_list.json()["items"], [])
-
-        forbidden_cancel = self.client.post(
-            f"/api/payments/gram/withdrawals/{withdrawal_id}/cancel",
-            headers=other_headers,
-        )
-        self.assertEqual(forbidden_cancel.status_code, 404)
-        self.assertEqual(self._balance(), 9)
-
-        cancelled = self.client.post(
-            f"/api/payments/gram/withdrawals/{withdrawal_id}/cancel",
-            headers=owner_headers,
-        )
-        self.assertEqual(cancelled.status_code, 200, cancelled.text)
-        self.assertEqual(cancelled.json()["status"], "cancelled")
+        self.assertEqual(response.status_code, 503, response.text)
+        self.assertIn("no funds were reserved", response.json()["detail"])
         self.assertEqual(self._balance(), 10)
+        with marketplace._db() as conn:
+            self.assertEqual(conn.execute("SELECT COUNT(*) FROM gram_withdrawals").fetchone()[0], 0)
 
 
 if __name__ == "__main__":
