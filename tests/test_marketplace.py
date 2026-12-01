@@ -104,6 +104,7 @@ class SharedMarketplaceTests(unittest.TestCase):
     def test_checkout_gate_blocks_asset_sources_without_a_delivery_adapter(self):
         with patch.dict(os.environ, {
             "HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED": "1",
+            "HASSLE_TON_CHECKOUT_ENABLED": "0",
             "HASSLE_TON_NETWORK": "mainnet",
             "HASSLE_TON_CUSTODY_ACKNOWLEDGED": "1",
             "HASSLE_TON_PAYOUT_MODE": "manual_multisig_2_of_3",
