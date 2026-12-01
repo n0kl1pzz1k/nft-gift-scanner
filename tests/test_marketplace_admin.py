@@ -10,6 +10,7 @@ import app
 import marketplace
 import marketplace_offers
 from gram_withdrawals import initialize_gram_withdrawal_schema
+from gram_withdrawal_multisig import initialize_gram_withdrawal_multisig_schema
 
 
 class MarketplaceAdminConsoleTests(unittest.TestCase):
@@ -24,6 +25,7 @@ class MarketplaceAdminConsoleTests(unittest.TestCase):
         marketplace_offers.init_marketplace_offers_db()
         with marketplace._db() as conn:
             initialize_gram_withdrawal_schema(conn)
+            initialize_gram_withdrawal_multisig_schema(conn)
         with marketplace._db() as conn:
             conn.execute(
                 """INSERT INTO telegram_users
