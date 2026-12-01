@@ -2938,6 +2938,11 @@ def create_marketplace_offers_router(
                         payload_hash=payout_event_hash,
                         now=now,
                     )
+                payout_credit_account = (
+                    ("external_chain", f"mainnet:{funding_data['treasury']}")
+                    if funding_source == "internal_gram_balance"
+                    else ("ton_treasury_clearing", treasury_raw)
+                )
                 ledger = post_ledger_transaction(
                     conn,
                     idempotency_key=f"ton-seller-payout:{payload.transaction_hash}",
@@ -2945,7 +2950,7 @@ def create_marketplace_offers_router(
                     reference_id=deal_id,
                     currency="TON",
                     debit_account=("seller_payable", str(locked["listing_owner_id"])),
-                    credit_account=("ton_treasury_clearing", treasury_raw),
+                    credit_account=payout_credit_account,
                     debit_amount=payable_amount,
                     credit_amount=payable_amount,
                     now=now,
@@ -2969,6 +2974,10 @@ def create_marketplace_offers_router(
                         "custody_mode": "manual_multisig_2_of_3",
                     },
                     now=now,
+                )
+                conn.execute(
+                    "DELETE FROM marketplace_multisig_payout_reservations WHERE deal_id=?",
+                    (deal_id,),
                 )
             except PaymentConflict as exc:
                 conn.rollback()
