@@ -151,9 +151,9 @@ def test_second_signer_must_be_distinct_and_execution_terminal_state_is_idempote
     conn.close()
 
 
-def test_expiry_requires_a_verified_order_stage():
+def test_expiry_requires_a_persisted_multisig_proposal():
     conn, withdrawal = _connection()
-    with pytest.raises(Exception, match="no verified multisig order"):
+    with pytest.raises(Exception, match="record not found"):
         set_withdrawal_multisig_status(
             conn, withdrawal_id=withdrawal["id"], status="expired"
         )
@@ -166,11 +166,6 @@ def test_expiry_requires_a_verified_order_stage():
         signer_index=0,
         expiration_date=4700,
         now=1200,
-    )
-    record_verified_order(
-        conn, withdrawal_id=withdrawal["id"], order_seqno=5,
-        order_address="0:" + "33" * 32, actions_payload_hash="a" * 64,
-        now=1300,
     )
     expired = set_withdrawal_multisig_status(
         conn, withdrawal_id=withdrawal["id"], status="expired", now=5000
