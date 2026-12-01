@@ -1294,13 +1294,13 @@
       notice = lang === 'ru'
         ? 'Оплата списана с внутреннего GRAM-баланса и помещена в эскроу. Теперь продавец может передать актив.'
         : 'Payment was debited from your internal GRAM balance and placed in escrow. The seller can now deliver the asset.';
-      await loadOffersAndDeals();
+      await Promise.all([loadOffersAndDeals(), loadGramBalance()]);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       notice = /insufficient available gram balance/i.test(message)
         ? (lang === 'ru' ? 'Недостаточно GRAM на внутреннем балансе. Сначала пополни его в профиле.' : 'Insufficient GRAM balance. Deposit GRAM from your profile first.')
         : message;
-      await loadOffersAndDeals();
+      await Promise.all([loadOffersAndDeals(), loadGramBalance()]);
     } finally {
       gramBalanceCheckoutBusy = '';
     }
