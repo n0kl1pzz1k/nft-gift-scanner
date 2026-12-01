@@ -704,6 +704,15 @@ async def create_gram_withdrawal_request(
             detail="HASSLE 2-of-3 treasury is not verified; no funds were reserved",
         ) from exc
 
+    # Do not reserve customer funds while the end-to-end withdrawal executor
+    # (order tracking, independent approval, and chain-observed payout) is absent.
+    # This is deliberately fail-closed even when request intake is enabled.
+    if os.getenv("HASSLE_TON_WITHDRAWAL_EXECUTION_ENABLED", "").strip() != "1":
+        raise HTTPException(
+            status_code=503,
+            detail="Automatic GRAM withdrawals are not operational yet; no funds were reserved",
+        )
+
     try:
         fee_bps = int(os.getenv("HASSLE_GRAM_WITHDRAWAL_FEE_BPS", "0"))
         min_amount = int(os.getenv("HASSLE_GRAM_WITHDRAWAL_MIN_NANO", "100000000"))
