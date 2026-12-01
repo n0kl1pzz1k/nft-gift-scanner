@@ -1966,6 +1966,198 @@ async def _run_marketplace_expiry_sweeper():
         await asyncio.sleep(60)
 
 
+
+
+def _extract_outgoing_native_gram_messages(transaction: dict) -> list[dict]:
+    """Extract only successful, decoded native-coin outgoing messages."""
+    if not isinstance(transaction, dict) or transaction.get("success") is not True or transaction.get("aborted") is True:
+        return []
+    tx_hash = str(transaction.get("hash") or transaction.get("transaction_hash") or "").strip()
+    tx_lt = str(transaction.get("lt") or transaction.get("logical_time") or "").strip()
+    if not tx_hash or not tx_lt:
+        return []
+    out_messages = transaction.get("out_msgs") or transaction.get("out_messages") or []
+    if not isinstance(out_messages, list):
+        return []
+    results = []
+    for message in out_messages:
+        if not isinstance(message, dict) or message.get("bounced") is True:
+            continue
+        destination = message.get("destination") or message.get("dest")
+        try:
+            recipient = _canonical_address(str(destination or ""))
+            amount_nano = int(str(message.get("value")))
+        except Exception:
+            continue
+        if amount_nano <= 0:
+            continue
+        content = message.get("message_content")
+        if not isinstance(content, dict):
+            content = {}
+        decoded = message.get("decoded_body")
+        if not isinstance(decoded, dict):
+            decoded = content.get("decoded")
+        if not isinstance(decoded, dict):
+            decoded = {}
+        msg_data = message.get("msg_data")
+        if not isinstance(msg_data, dict):
+            msg_data = {}
+        memo = (
+            message.get("comment") or message.get("message")
+            or decoded.get("text") or decoded.get("comment")
+            or content.get("text") or content.get("message")
+            or msg_data.get("text") or msg_data.get("message") or ""
+        )
+        results.append({
+            "tx_hash": tx_hash,
+            "tx_lt": tx_lt,
+            "utime": int(transaction.get("utime") or transaction.get("timestamp") or 0),
+            "recipient_address": recipient,
+            "amount_nano": amount_nano,
+            "memo": str(memo).strip(),
+        })
+    return results
+
+
+async def _run_gram_withdrawal_multisig_observer():
+    """Reconcile withdrawals only after the exact 2-of-3 order and outgoing transfer are on-chain."""
+    logger = logging.getLogger("hassle_nft.gram")
+    while True:
+        try:
+            if (
+                os.getenv("HASSLE_TON_WITHDRAWAL_EXECUTION_ENABLED", "").strip() == "1"
+                and os.getenv("TONAPI_TOKEN", "").strip()
+            ):
+                treasury, config = await _verified_hassle_withdrawal_multisig()
+                with marketplace._db() as connection:
+                    pending = list_active_withdrawal_multisig(connection, limit=200)
+                if pending:
+                    from ton_multisig import fetch_ton_multisig_orders
+                    orders = await fetch_ton_multisig_orders(
+                        treasury, int(config["next_order_seqno"]), limit=50
+                    )
+                    by_seqno = {int(item["order_seqno"]): item for item in orders}
+                    now = int(time.time())
+                    transactions: list[dict] = []
+                    should_scan_chain = any(
+                        (by_seqno.get(int(item.get("order_seqno") or -1)) or {}).get("sent_for_execution") is True
+                        for item in pending
+                    )
+                    if should_scan_chain:
+                        token = os.getenv("TONAPI_TOKEN", "").strip()
+                        base_url = "https://tonapi.io"
+                        before_lt = None
+                        oldest_pending = min(int(item["withdrawal_created_at"]) for item in pending)
+                        async with httpx.AsyncClient(
+                            timeout=20,
+                            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+                        ) as client:
+                            for _page in range(20):
+                                params = {"limit": 100}
+                                if before_lt:
+                                    params["before_lt"] = before_lt
+                                response = await client.get(
+                                    f"{base_url}/v2/blockchain/accounts/{_canonical_address(treasury)}/transactions",
+                                    params=params,
+                                )
+                                response.raise_for_status()
+                                body = response.json()
+                                page = body if isinstance(body, list) else body.get("transactions", [])
+                                if not page:
+                                    break
+                                transactions.extend(page)
+                                oldest = min(
+                                    (int(tx.get("utime") or tx.get("timestamp") or now) for tx in page if isinstance(tx, dict)),
+                                    default=now,
+                                )
+                                oldest_lt = min(
+                                    (int(tx.get("lt") or tx.get("logical_time") or 0) for tx in page if isinstance(tx, dict)),
+                                    default=0,
+                                )
+                                if oldest <= oldest_pending or not oldest_lt:
+                                    break
+                                before_lt = str(oldest_lt)
+                    for item in pending:
+                        withdrawal_id = str(item["withdrawal_id"])
+                        order = by_seqno.get(int(item.get("order_seqno") or -1))
+                        if order is None:
+                            continue
+                        withdrawal = {
+                            "id": withdrawal_id,
+                            "destination_address": item["destination_address"],
+                            "payout_nano": item["payout_nano"],
+                        }
+                        intent = item
+                        try:
+                            _validate_withdrawal_multisig_order(order, withdrawal, intent, config)
+                        except HTTPException:
+                            logger.error("GRAM withdrawal %s order no longer matches its verified reservation", withdrawal_id)
+                            continue
+                        expiration = order.get("expiration_date")
+                        if (
+                            order.get("sent_for_execution") is False
+                            and isinstance(expiration, int)
+                            and expiration <= now
+                            and item.get("withdrawal_status") == "awaiting_multisig"
+                        ):
+                            with marketplace._db() as connection:
+                                transition_gram_withdrawal(
+                                    connection, withdrawal_id=withdrawal_id, new_status="failed",
+                                    event_key=f"{withdrawal_id}:verified-multisig-expiry",
+                                    failure_code="multisig_order_expired",
+                                    multisig_failure_verified=True,
+                                )
+                                set_withdrawal_multisig_status(
+                                    connection, withdrawal_id=withdrawal_id, status="expired"
+                                )
+                            continue
+                        if order.get("sent_for_execution") is not True or int(order.get("approvals_num") or 0) < 2:
+                            continue
+                        if item.get("status") != "approval_submitted" and item.get("status") != "order_verified":
+                            continue
+                        try:
+                            expected_recipient = _canonical_address(str(item["destination_address"]))
+                        except Exception:
+                            continue
+                        matches = []
+                        for transaction in transactions:
+                            for outgoing in _extract_outgoing_native_gram_messages(transaction):
+                                if (
+                                    outgoing["memo"] == item["memo"]
+                                    and outgoing["recipient_address"] == expected_recipient
+                                    and outgoing["amount_nano"] == int(item["payout_nano"])
+                                    and outgoing["utime"] >= int(item["withdrawal_created_at"])
+                                ):
+                                    matches.append(outgoing)
+                        if len(matches) != 1:
+                            continue
+                        event = matches[0]
+                        with marketplace._db() as connection:
+                            current = get_gram_withdrawal(connection, withdrawal_id, str(item["user_id"]))
+                            if current["status"] == "awaiting_multisig":
+                                transition_gram_withdrawal(
+                                    connection, withdrawal_id=withdrawal_id, new_status="submitted",
+                                    event_key=f"{withdrawal_id}:chain-submitted:{event['tx_hash']}:{event['tx_lt']}",
+                                    chain_tx_hash=event["tx_hash"], chain_lt=event["tx_lt"],
+                                    chain_submission_verified=True,
+                                )
+                            current = get_gram_withdrawal(connection, withdrawal_id, str(item["user_id"]))
+                            if current["status"] == "submitted":
+                                transition_gram_withdrawal(
+                                    connection, withdrawal_id=withdrawal_id, new_status="confirmed",
+                                    event_key=f"{withdrawal_id}:chain-confirmed:{event['tx_hash']}:{event['tx_lt']}",
+                                    chain_confirmation_verified=True,
+                                )
+                            set_withdrawal_multisig_status(
+                                connection, withdrawal_id=withdrawal_id, status="executed"
+                            )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.warning("GRAM withdrawal multisig observer iteration failed", exc_info=True)
+        await asyncio.sleep(20)
+
+
 @app.on_event("startup")
 async def start_services():
     global _telegram_bot, _telegram_dispatcher, _telegram_webhook_secret, _deal_expiry_task, _gram_deposit_task
@@ -1975,8 +2167,11 @@ async def start_services():
     with marketplace._db() as connection:
         initialize_gram_deposit_schema(connection)
         initialize_gram_withdrawal_schema(connection)
+        initialize_gram_withdrawal_multisig_schema(connection)
     _deal_expiry_task = asyncio.create_task(_run_marketplace_expiry_sweeper())
     _gram_deposit_task = asyncio.create_task(_run_gram_deposit_indexer())
+    global _gram_withdrawal_multisig_task
+    _gram_withdrawal_multisig_task = asyncio.create_task(_run_gram_withdrawal_multisig_observer())
     # Emit a privacy-safe inventory of the actual mounted SQLite database.
     # This records schema metadata and row counts only, never row contents.
     with marketplace._db() as connection:
@@ -2021,7 +2216,14 @@ async def start_services():
 
 @app.on_event("shutdown")
 async def stop_services():
-    global _telegram_bot, _deal_expiry_task, _gram_deposit_task
+    global _telegram_bot, _deal_expiry_task, _gram_deposit_task, _gram_withdrawal_multisig_task
+    if _gram_withdrawal_multisig_task is not None:
+        _gram_withdrawal_multisig_task.cancel()
+        try:
+            await _gram_withdrawal_multisig_task
+        except asyncio.CancelledError:
+            pass
+        _gram_withdrawal_multisig_task = None
     if _gram_deposit_task is not None:
         _gram_deposit_task.cancel()
         try:
