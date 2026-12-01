@@ -2010,6 +2010,13 @@ def _extract_outgoing_native_gram_messages(transaction: dict) -> list[dict]:
     tx_lt = str(transaction.get("lt") or transaction.get("logical_time") or "").strip()
     if not tx_hash or not tx_lt:
         return []
+    incoming = transaction.get("in_msg") or transaction.get("in_message")
+    if not isinstance(incoming, dict):
+        return []
+    try:
+        inbound_source = _canonical_address(_provider_address(incoming.get("source") or incoming.get("src")))
+    except Exception:
+        return []
     out_messages = transaction.get("out_msgs") or transaction.get("out_messages") or []
     if not isinstance(out_messages, list):
         return []
@@ -2045,6 +2052,7 @@ def _extract_outgoing_native_gram_messages(transaction: dict) -> list[dict]:
         results.append({
             "tx_hash": tx_hash,
             "tx_lt": tx_lt,
+            "inbound_source_address": inbound_source,
             "utime": int(transaction.get("utime") or transaction.get("timestamp") or 0),
             "recipient_address": recipient,
             "amount_nano": amount_nano,
@@ -2157,6 +2165,7 @@ async def _run_gram_withdrawal_multisig_observer():
                             continue
                         try:
                             expected_recipient = _canonical_address(str(item["destination_address"]))
+                            expected_order_address = _canonical_address(str(item["order_address"]))
                         except Exception:
                             continue
                         matches = []
@@ -2164,6 +2173,7 @@ async def _run_gram_withdrawal_multisig_observer():
                             for outgoing in _extract_outgoing_native_gram_messages(transaction):
                                 if (
                                     outgoing["memo"] == item["memo"]
+                                    and outgoing["inbound_source_address"] == expected_order_address
                                     and outgoing["recipient_address"] == expected_recipient
                                     and outgoing["amount_nano"] == int(item["payout_nano"])
                                     and outgoing["utime"] >= int(item["withdrawal_created_at"])
