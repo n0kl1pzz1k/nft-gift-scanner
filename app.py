@@ -2040,7 +2040,7 @@ async def _run_gram_withdrawal_multisig_observer():
                     now = int(time.time())
                     transactions: list[dict] = []
                     should_scan_chain = any(
-                        (by_seqno.get(int(item.get("order_seqno") or -1)) or {}).get("sent_for_execution") is True
+                        (by_seqno.get(int(item["order_seqno"]) if item.get("order_seqno") is not None else -1) or {}).get("sent_for_execution") is True
                         for item in pending
                     )
                     if should_scan_chain:
