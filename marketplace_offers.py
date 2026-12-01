@@ -2041,6 +2041,17 @@ def create_marketplace_offers_router(
             )
             if signer_index is None:
                 raise HTTPException(status_code=403, detail="Connected wallet is not a configured treasury signer")
+            from ton_connect import list_verified_wallets
+            linked_wallets = list_verified_wallets(admin_id)
+            if not any(
+                item.get("network") == "-239"
+                and _raw_address(str(item.get("address") or "")) == signer_raw
+                for item in linked_wallets
+            ):
+                raise HTTPException(
+                    status_code=403,
+                    detail="Treasury signer wallet must be TON-Proof verified for this Telegram account",
+                )
         except HTTPException:
             raise
         except Exception as exc:
