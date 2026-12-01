@@ -91,6 +91,9 @@
     if (!authToken) return;
     try {
       await refreshLinkedWallets();
+      // Do not overwrite a wallet that TON Connect has already restored. The
+      // first linked address is only a fallback when no live wallet is active.
+      if (tonConnect?.wallet?.account.address) return;
       const first = linkedWallets[0];
       if (first?.address) {
         address = first.address;
