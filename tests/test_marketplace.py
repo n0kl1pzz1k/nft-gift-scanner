@@ -122,6 +122,7 @@ class SharedMarketplaceTests(unittest.TestCase):
             self.assertTrue(marketplace._checkout_enabled_for_order("TON", "ton_nft", "verified"))
             self.assertTrue(marketplace._checkout_enabled_for_order("TON", "telegram_gift", "verified"))
             self.assertTrue(marketplace._checkout_enabled_for_order("XTR", "telegram_gift", "verified"))
+            self.assertFalse(marketplace._checkout_enabled_for_order("XTR", "ton_nft", "verified"))
             self.assertFalse(marketplace._checkout_enabled_for_order("TON", "telegram_username", "verified"))
             self.assertFalse(marketplace._checkout_enabled_for_order("XTR", "anonymous_number", "verified"))
             self.assertFalse(marketplace._checkout_enabled_for_order("TON", "ton_nft", "revoked"))
