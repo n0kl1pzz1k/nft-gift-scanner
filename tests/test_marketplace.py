@@ -1169,6 +1169,17 @@ class SharedMarketplaceTests(unittest.TestCase):
                 debit_account=("ton_treasury_clearing","seller-release-chain-tx"),
                 credit_account=("escrow",deal_id), debit_amount="9", credit_amount="9", now=now,
             )
+            from marketplace_payments import append_escrow_event
+            append_escrow_event(
+                conn, deal_id=deal_id, actor_user_id="202",
+                event_type="escrow_funded",
+                event_key=f"{deal_id}:seller-release-test-escrow-funded",
+                event_data={
+                    "provider":"ton", "payment_intent_id":intent["id"],
+                    "currency":"TON", "amount":"9",
+                },
+                now=now,
+            )
             transition_deal_status(
                 conn, deal_id=deal_id, new_status="delivery_pending", actor_user_id="101",
                 idempotency_key=f"{deal_id}:seller-release-test-delivery-requested",
