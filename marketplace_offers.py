@@ -119,8 +119,17 @@ def _verified_internal_gram_escrow_funding(
             backed -= value
         else:
             raise ValueError("Treasury ledger balance requires reconciliation")
-    if backed < amount:
-        raise ValueError("Treasury has insufficient ledger-backed GRAM liquidity")
+    active_reservations = conn.execute(
+        """SELECT amount_nano FROM marketplace_multisig_payout_reservations
+           WHERE treasury=? AND expiration_date>? AND deal_id<>?""",
+        (expected_treasury, int(time.time()), str(deal_id)),
+    ).fetchall()
+    reserved = sum(
+        (Decimal(int(row["amount_nano"])) / Decimal(1_000_000_000))
+        for row in active_reservations
+    )
+    if backed - reserved < amount:
+        raise ValueError("Treasury has insufficient unreserved ledger-backed GRAM liquidity")
     return {
         "buyer_telegram_id": buyer_id,
         "treasury": treasury,
@@ -2438,7 +2447,7 @@ def create_marketplace_offers_router(
 
         now = int(time.time())
         with _db() as conn:
-            begin_write(conn, f"deal:{deal_id}")
+            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{expected_treasury}")
             deal = conn.execute(
                 select_for_update(conn, """SELECT * FROM marketplace_deals WHERE id=?"""),
                 (deal_id,),
@@ -2568,7 +2577,7 @@ def create_marketplace_offers_router(
         # Reserve this deal for one expiring multisig proposal. This closes the
         # race where two signers prepare duplicate orders for the same payable.
         with _db() as conn:
-            begin_write(conn, f"deal:{deal_id}")
+            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{expected_treasury}")
             locked_deal = conn.execute(
                 select_for_update(conn, "SELECT status FROM marketplace_deals WHERE id=?"),
                 (deal_id,),
@@ -2687,7 +2696,7 @@ def create_marketplace_offers_router(
         except Exception as exc:
             raise HTTPException(status_code=503, detail="Configured TON treasury address is invalid") from exc
         with _db() as conn:
-            begin_write(conn, f"deal:{deal_id}")
+            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{treasury}")
             deal = conn.execute(
                 select_for_update(conn, "SELECT * FROM marketplace_deals WHERE id=?"),
                 (deal_id,),
@@ -2875,7 +2884,7 @@ def create_marketplace_offers_router(
 
         now = int(time.time())
         with _db() as conn:
-            begin_write(conn, f"deal:{deal_id}")
+            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{treasury}")
             locked = conn.execute(
                 select_for_update(conn, "SELECT * FROM marketplace_deals WHERE id=?"),
                 (deal_id,),
