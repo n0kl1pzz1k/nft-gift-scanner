@@ -1603,6 +1603,12 @@ def _gram_balance_checkout_enabled_for_order(
     currency: str, asset_source: str | None, asset_status: str | None,
 ) -> bool:
     """Return whether the internal GRAM rail is fully configured for this deliverable asset."""
+    try:
+        fee_buffer_nano = int(os.getenv("HASSLE_TON_MULTISIG_PAYOUT_FEE_BUFFER_NANO", "100000000"))
+    except (TypeError, ValueError):
+        return False
+    if fee_buffer_nano <= 0 or fee_buffer_nano > 1_000_000_000:
+        return False
     return (
         _verified_asset_actions_enabled()
         and currency == "TON"
