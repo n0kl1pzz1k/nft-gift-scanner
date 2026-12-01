@@ -1600,9 +1600,18 @@ def _enforce_user_rate_limit(user_id: str, action: str, limit: int, window_secon
     _enforce_sqlite_user_rate_limit(user_id, action, limit, window_seconds)
 
 def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_status: str | None) -> bool:
-    """Expose Buy Now only when the matching protected checkout rail is configured."""
-    if not _verified_asset_actions_enabled():
+    """Expose Buy Now only when both the settlement rail and delivery adapter are supported."""
+    if not _verified_asset_actions_enabled() or asset_status != "verified":
         return False
+
+    # Only asset classes with a verified delivery adapter may be sold. TON NFTs
+    # include collectible gifts, Fragment usernames and anonymous numbers;
+    # Telegram Business gifts use the separate transferGift adapter. Imported
+    # Telegram usernames/numbers without a supported transfer adapter stay closed.
+    deliverable_source = asset_source in {"ton_nft", "telegram_gift"}
+    if not deliverable_source:
+        return False
+
     if currency == "XTR":
         return (
             os.getenv("HASSLE_STARS_CHECKOUT_ENABLED", "0") == "1"
@@ -1610,10 +1619,10 @@ def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_s
             and os.getenv("HASSLE_STARS_PAYOUT_MODE", "") == "internal_xtr_credit"
             and bool(os.getenv("BOT_TOKEN", "").strip())
             and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
-            and asset_status == "verified"
         )
+
     if currency == "TON":
-        return (
+        ton_native_checkout = (
             os.getenv("HASSLE_TON_CHECKOUT_ENABLED", "0") == "1"
             and os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") == "1"
             and os.getenv("HASSLE_TON_PAYOUT_MODE", "") == "manual_multisig_2_of_3"
@@ -1621,8 +1630,19 @@ def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_s
             and bool(os.getenv("TONAPI_TOKEN", "").strip())
             and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
             and asset_source == "ton_nft"
-            and asset_status == "verified"
         )
+        gram_balance_checkout = (
+            os.getenv("HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED", "0") == "1"
+            and os.getenv("HASSLE_TON_NETWORK", "mainnet").strip().lower() == "mainnet"
+            and os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") == "1"
+            and os.getenv("HASSLE_TON_PAYOUT_MODE", "") == "manual_multisig_2_of_3"
+            and bool(os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip())
+            and bool(os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip())
+            and bool(os.getenv("TONAPI_TOKEN", "").strip())
+            and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
+        )
+        return ton_native_checkout or gram_balance_checkout
+
     return False
 
 
