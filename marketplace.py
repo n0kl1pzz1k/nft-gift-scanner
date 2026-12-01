@@ -1621,7 +1621,10 @@ def _gram_balance_checkout_enabled_for_order(
 
 def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_status: str | None) -> bool:
     """Expose Buy Now only when both the settlement rail and delivery adapter are supported."""
-    if not _verified_asset_actions_enabled() or asset_status != "verified":
+    if not _verified_asset_actions_enabled():
+        return False
+    test_unverified = _test_unverified_assets_allowed()
+    if asset_status != "verified" and not test_unverified:
         return False
 
     # Only asset classes with a verified delivery adapter may be sold. TON NFTs
@@ -1629,7 +1632,7 @@ def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_s
     # Telegram Business gifts use the separate transferGift adapter. Imported
     # Telegram usernames/numbers without a supported transfer adapter stay closed.
     deliverable_source = asset_source in {"ton_nft", "telegram_gift"}
-    if not deliverable_source:
+    if not deliverable_source and not test_unverified:
         return False
 
     if currency == "XTR":
