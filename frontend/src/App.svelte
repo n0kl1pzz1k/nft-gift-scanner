@@ -216,6 +216,8 @@
   let adminGramWithdrawals = $state<Array<Record<string,unknown>>>([]);
   let treasuryPayoutDealId = $state('');
   let treasuryPayoutBusy = $state(false);
+  let treasuryPayoutTxHash = $state('');
+  let treasuryPayoutConfirmBusy = $state(false);
   let treasuryPreparedPayout = $state<Record<string,any> | null>(null);
   let treasuryApprovalRequest = $state<MultisigApprovalRequest | null>(null);
   let treasuryProposalRequest = $state<MultisigProposalRequest | null>(null);
@@ -1682,6 +1684,37 @@
     }
   }
 
+  async function confirmGramSellerPayout() {
+    const dealId = treasuryPayoutDealId.trim();
+    const transactionHash = treasuryPayoutTxHash.trim().replace(/^0x/i, '').toLowerCase();
+    if (!isAdmin || !adminPermissions.includes('treasury_read') || !dealId || treasuryPayoutConfirmBusy) return;
+    if (!/^[a-f0-9]{64}$/.test(transactionHash)) {
+      notice = lang === 'ru' ? 'Вставь полный 64-символьный хеш транзакции TON.' : 'Enter the full 64-character TON transaction hash.';
+      return;
+    }
+    treasuryPayoutConfirmBusy = true;
+    try {
+      const result = await request('/api/marketplace/admin/deals/' + encodeURIComponent(dealId) + '/execute-ton-seller-payout', undefined, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transaction_hash: transactionHash,
+          idempotency_key: 'gram-seller-payout:' + dealId + ':' + transactionHash,
+        }),
+      });
+      notice = lang === 'ru'
+        ? 'Выплата подтверждена в блокчейне. ' + String(result.amount || '') + ' GRAM отправлено продавцу.'
+        : 'Payout verified on-chain. ' + String(result.amount || '') + ' GRAM sent to the seller.';
+      treasuryPayoutTxHash = '';
+      treasuryPreparedPayout = null;
+      await loadAdminOverview();
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    } finally {
+      treasuryPayoutConfirmBusy = false;
+    }
+  }
+
   async function prepareTreasuryOrderApproval(order: Record<string,unknown>) {
     if (!isAdmin || !adminPermissions.includes('treasury_read') || !walletConnected || !walletAddress || treasuryApprovalBusy !== null) {
       notice = lang === 'ru' ? 'Подключи проверенный кошелёк одного из трёх подписантов.' : 'Connect a verified wallet belonging to one of the three signers.';
@@ -2429,6 +2462,11 @@
                   <p>{lang==='ru'?'Запрос создания ордера можно отправить из кошелька подписанта. Выплата исполнится только после двух независимых подписей.':'The order proposal can be submitted from a signer wallet. The payout executes only after two independent approvals.'}</p>
                 </div>
               {/if}
+              <div class="state-panel">
+                <p>{lang==='ru'?'После двух подписей и исполнения ордера вставь хеш транзакции казначейства. Сервер проверит отправителя, адрес продавца и точную сумму, затем зафиксирует выплату.':'After both approvals and on-chain execution, paste the treasury transaction hash. The server verifies the sender, seller destination and exact amount before recording the payout.'}</p>
+                <input class="form-input" type="text" autocomplete="off" spellcheck="false" bind:value={treasuryPayoutTxHash} placeholder={lang==='ru'?'Хеш транзакции TON · 64 hex':'TON transaction hash · 64 hex'} aria-label={lang==='ru'?'Хеш транзакции выплаты':'Payout transaction hash'} />
+                <button class="match-button" type="button" onclick={confirmGramSellerPayout} disabled={treasuryPayoutConfirmBusy || !treasuryPayoutDealId.trim() || !/^[a-f0-9]{64}$/i.test(treasuryPayoutTxHash.trim().replace(/^0x/i,''))}>{treasuryPayoutConfirmBusy ? '…' : (lang==='ru'?'Проверить и подтвердить выплату':'Verify and confirm payout')}</button>
+              </div>
             </div>
             <div class="notification-heading"><h3>{lang==='ru'?'Последние ордера':'Recent orders'} · {adminTreasuryOrders.length}</h3></div>
             {#if adminTreasuryOrders.length === 0}
