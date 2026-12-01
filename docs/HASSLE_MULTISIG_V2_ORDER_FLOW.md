@@ -17,8 +17,10 @@ address, so it is not a harmless runtime toggle.
 
 1. A signer connects with TON Connect and proves ownership of the wallet.
 2. The application reads the deployed treasury configuration and verifies
-   its address, code hash, data hash, exact signer list, 2-of-3 threshold,
-   and empty proposer list.
+   its address, pinned code hash, exact live signer list, 2-of-3 threshold,
+   and empty proposer list. The account data hash is intentionally not pinned:
+   Multisig V2 changes persistent data as order sequence numbers and runtime
+   state evolve. Live governance fields are re-read and validated each time.
 3. The application builds an unsigned `new_order` message and asks the
    signer wallet to send it to the multisig. The order body uses opcode
    `0xf718510f`, the auto-sequence sentinel (uint256 max), signer flag,
@@ -41,5 +43,6 @@ approve. No signing or execution endpoint is exposed.
 
 Live order creation and approval remain disabled until the exact multisig
 contract is initialized on mainnet and the read-only treasury endpoint
-verifies the live code/data hashes and signer set. An expected address or a
-successful contract compilation is not proof of deployment.
+verifies the pinned code hash and exact live signer set, threshold, and
+proposer policy. The mutable account data hash is not pinned. An expected
+address or a successful contract compilation is not proof of deployment.

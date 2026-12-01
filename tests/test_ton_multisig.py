@@ -187,7 +187,9 @@ class TonMultisigVerificationTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(is_two_of_three_multisig({**config, "address": SIGNERS[0]}, TREASURY))
             self.assertFalse(is_two_of_three_multisig({**config, "proposers": [SIGNERS[0]]}, TREASURY))
             self.assertFalse(is_two_of_three_multisig({**config, "code_hash": "00"}, TREASURY))
-            self.assertFalse(is_two_of_three_multisig({**config, "data_hash": "00"}, TREASURY))
+            # Multisig V2 data changes as orders are created; live governance
+            # must remain valid even when the account data hash changes.
+            self.assertTrue(is_two_of_three_multisig({**config, "data_hash": "00"}, TREASURY))
             self.assertFalse(is_two_of_three_multisig(None, TREASURY))
         self.assertFalse(is_two_of_three_multisig(config, TREASURY))
 

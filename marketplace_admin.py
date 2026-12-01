@@ -29,6 +29,27 @@ def create_marketplace_admin_router(verify_admin):
         marketplace._enforce_user_rate_limit(str(user["id"]), "admin_console", 60)
         return user
 
+    def require_verified_signer_wallet(admin, wallet_address):
+        """Bind treasury signing requests to a wallet TON-Proof linked by this admin."""
+        from ton_connect import list_verified_wallets
+        from ton_multisig import _raw_address
+
+        try:
+            requested = _raw_address(wallet_address)
+            linked = list_verified_wallets(str(admin["id"]))
+            if any(
+                item.get("network") == "-239"
+                and _raw_address(str(item.get("address") or "")) == requested
+                for item in linked
+            ):
+                return requested
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=403,
+            detail="Treasury signer wallet must be TON-Proof verified for this Telegram account",
+        )
+
     @router.get("/roles/me")
     async def my_admin_role(x_telegram_init_data: str | None = Header(default=None)):
         admin = admin_user(x_telegram_init_data)
@@ -41,8 +62,7 @@ def create_marketplace_admin_router(verify_admin):
         admin_user(x_telegram_init_data, "treasury_read")
         expected_address = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
         code_hash = os.getenv("HASSLE_TON_MULTISIG_CODE_HASH", "").strip().lower()
-        data_hash = os.getenv("HASSLE_TON_MULTISIG_DATA_HASH", "").strip().lower()
-        if not (expected_address and code_hash and data_hash):
+        if not (expected_address and code_hash):
             return {
                 "status": "configuration_missing",
                 "network": "mainnet",
@@ -87,7 +107,7 @@ def create_marketplace_admin_router(verify_admin):
         x_telegram_init_data: str | None = Header(default=None),
     ):
         """Prepare an unsigned Multisig V2 new_order transaction for TON Connect."""
-        admin_user(x_telegram_init_data, "treasury_read")
+        admin = admin_user(x_telegram_init_data, "treasury_read")
         expected_address = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
         if not expected_address:
             raise HTTPException(status_code=409, detail="Treasury is not configured")
@@ -111,6 +131,7 @@ def create_marketplace_admin_router(verify_admin):
             config = await fetch_ton_multisig_config(expected_address)
             if not is_two_of_three_multisig(config, expected_address):
                 raise HTTPException(status_code=409, detail="On-chain treasury verification failed")
+            require_verified_signer_wallet(admin, wallet_address)
             signers = config.get("signers")
             if not isinstance(signers, list) or len(signers) != 3:
                 raise HTTPException(status_code=409, detail="Treasury signer set is invalid")
@@ -193,7 +214,7 @@ def create_marketplace_admin_router(verify_admin):
         x_telegram_init_data: str | None = Header(default=None),
     ):
         """Prepare one human-signed approval for a verified HASSLE native-GRAM payout order."""
-        admin_user(x_telegram_init_data, "treasury_read")
+        admin = admin_user(x_telegram_init_data, "treasury_read")
         wallet_address = request.get("wallet_address")
         if not isinstance(wallet_address, str) or not wallet_address.strip():
             raise HTTPException(status_code=422, detail="A connected signer wallet address is required")
@@ -207,6 +228,7 @@ def create_marketplace_admin_router(verify_admin):
             config = await fetch_ton_multisig_config(expected_address)
             if not is_two_of_three_multisig(config, expected_address):
                 raise HTTPException(status_code=409, detail="On-chain 2-of-3 treasury verification failed")
+            require_verified_signer_wallet(admin, wallet_address)
             signers = config.get("signers")
             if not isinstance(signers, list) or len(signers) != 3:
                 raise HTTPException(status_code=409, detail="Treasury signer set is invalid")

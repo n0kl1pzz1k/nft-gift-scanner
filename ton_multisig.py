@@ -604,15 +604,20 @@ async def fetch_ton_multisig_orders(
             await session.aclose()
 
 def is_two_of_three_multisig(config: Any, expected_address: str) -> bool:
-    """Accept only the pre-derived treasury, exact code/data hashes and owner signers."""
+    """Accept only the pinned treasury/code and exact live 2-of-3 signer governance.
+
+    The contract data hash is deliberately not pinned: Multisig V2 mutates its
+    persistent data as order sequence numbers and other runtime state change.
+    Governance is instead checked from the live get_multisig_data getter on
+    every verification.
+    """
     if not isinstance(config, dict):
         return False
     try:
         expected = _raw_address(expected_address)
         configured_address = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
         expected_code_hash = os.getenv("HASSLE_TON_MULTISIG_CODE_HASH", "").strip().lower()
-        expected_data_hash = os.getenv("HASSLE_TON_MULTISIG_DATA_HASH", "").strip().lower()
-        if not configured_address or not expected_code_hash or not expected_data_hash:
+        if not configured_address or not expected_code_hash:
             return False
         if _raw_address(configured_address) != expected:
             return False
@@ -623,7 +628,6 @@ def is_two_of_three_multisig(config: Any, expected_address: str) -> bool:
         if (
             actual != expected
             or config.get("code_hash") != expected_code_hash
-            or config.get("data_hash") != expected_data_hash
             or isinstance(threshold, bool)
             or not isinstance(threshold, int)
             or threshold != 2

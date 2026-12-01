@@ -675,7 +675,7 @@ async def create_gram_withdrawal_request(
 
     # Never reserve a user's balance against a merely configured address.
     # Before accepting withdrawal requests, verify the live Mainnet contract,
-    # its pinned code/data hashes and the exact 2-of-3 signer policy.
+    # its pinned contract code hash and the exact live 2-of-3 signer policy.
     if (
         network != "mainnet"
         or payout_mode != "manual_multisig_2_of_3"
@@ -703,6 +703,15 @@ async def create_gram_withdrawal_request(
             status_code=503,
             detail="HASSLE 2-of-3 treasury is not verified; no funds were reserved",
         ) from exc
+
+    # Do not reserve customer funds while the end-to-end withdrawal executor
+    # (order tracking, independent approval, and chain-observed payout) is absent.
+    # This is deliberately fail-closed even when request intake is enabled.
+    if os.getenv("HASSLE_TON_WITHDRAWAL_EXECUTION_ENABLED", "").strip() != "1":
+        raise HTTPException(
+            status_code=503,
+            detail="Automatic GRAM withdrawals are not operational yet; no funds were reserved",
+        )
 
     try:
         fee_bps = int(os.getenv("HASSLE_GRAM_WITHDRAWAL_FEE_BPS", "0"))
