@@ -246,6 +246,48 @@ class SharedMarketplaceTests(unittest.TestCase):
                 self.assertEqual(insufficient.status_code, 409, insufficient.text)
                 self.assertIn("Insufficient", insufficient.json()["detail"])
 
+            with patch(
+                "ton_nft_inventory.fetch_nft_owner",
+                new=AsyncMock(return_value={"owner_address": seller_wallet, "is_scam": False}),
+            ):
+                prepared = self.client.post(
+                    f"/api/marketplace/deals/{deals[0]}/ton-nft-delivery/prepare",
+                    headers=seller_headers,
+                    json={"idempotency_key": "gram-balance-delivery-prepare-001"},
+                )
+            self.assertEqual(prepared.status_code, 200, prepared.text)
+            import base64
+            submitted = self.client.post(
+                f"/api/marketplace/deals/{deals[0]}/ton-nft-delivery/submitted",
+                headers=seller_headers,
+                json={"boc": base64.b64encode(b"test-transfer-boc").decode("ascii")},
+            )
+            self.assertEqual(submitted.status_code, 200, submitted.text)
+
+            transfer_history = [{
+                "operation": "transfer",
+                "utime": int(time.time()) + 10,
+                "lt": 123456789,
+                "transaction_hash": "fa" * 32,
+                "item": {"address": assets[0]["external_asset_id"]},
+                "source": {"address": seller_wallet},
+                "destination": {"address": buyer_wallet},
+            }]
+            with patch(
+                "ton_nft_inventory.fetch_nft_owner",
+                new=AsyncMock(return_value={"owner_address": buyer_wallet, "is_scam": False}),
+            ), patch(
+                "ton_nft_inventory.fetch_wallet_nft_history",
+                new=AsyncMock(return_value=transfer_history),
+            ):
+                delivered = self.client.post(
+                    f"/api/marketplace/deals/{deals[0]}/ton-nft-delivery/confirm",
+                    headers=buyer_headers,
+                    json={"idempotency_key": "gram-balance-delivery-confirm-001"},
+                )
+            self.assertEqual(delivered.status_code, 200, delivered.text)
+            self.assertEqual(delivered.json()["status"], "completed")
+
         with marketplace._db() as conn:
             deal_status = conn.execute(
                 "SELECT status FROM marketplace_deals WHERE id=?", (deals[0],)
@@ -259,6 +301,20 @@ class SharedMarketplaceTests(unittest.TestCase):
                    WHERE deal_id=? AND event_type='escrow_funded'""",
                 (deals[0],),
             ).fetchall()
+            delivered_owner = conn.execute(
+                "SELECT owner_telegram_id FROM verified_assets WHERE id=?",
+                (assets[0]["id"],),
+            ).fetchone()["owner_telegram_id"]
+            seller_payable = conn.execute(
+                """SELECT amount FROM marketplace_ledger_entries
+                   WHERE account_type='seller_payable' AND account_id='101'
+                     AND currency='TON' AND direction='credit'
+                     AND transaction_id IN (
+                       SELECT id FROM marketplace_ledger_transactions
+                       WHERE reference_type='deal' AND reference_id=?
+                     )""",
+                (deals[0],),
+            ).fetchall()
             payment_count = conn.execute(
                 "SELECT COUNT(*) FROM marketplace_ledger_transactions WHERE idempotency_key LIKE 'gram-balance-checkout:%'"
             ).fetchone()[0]
@@ -266,9 +322,12 @@ class SharedMarketplaceTests(unittest.TestCase):
                 (Decimal(str(row["amount"])) if row["direction"] == "credit" else -Decimal(str(row["amount"])))
                 for row in balance_rows
             )
-            self.assertEqual(deal_status, "paid")
+            self.assertEqual(deal_status, "completed")
             self.assertEqual(remaining, Decimal("8.75"))
             self.assertEqual(len(funded_events), 1)
+            self.assertEqual(delivered_owner, "202")
+            self.assertEqual(len(seller_payable), 1)
+            self.assertEqual(Decimal(str(seller_payable[0]["amount"])), Decimal("1.25"))
             self.assertEqual(payment_count, 1)
             funding_data = json.loads(funded_events[0]["event_data"])
             self.assertEqual(funding_data["provider"], "internal_gram_balance")
