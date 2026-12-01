@@ -997,8 +997,11 @@ async def prepare_my_gram_withdrawal_approval(
     try:
         from ton_multisig import fetch_ton_multisig_orders
         from ton_multisig_transactions import build_order_approve_payload
-        orders = await fetch_ton_multisig_orders(treasury, int(config["next_order_seqno"]), limit=50)
-        order = next((item for item in orders if int(item.get("order_seqno", -1)) == int(intent["order_seqno"])), None)
+        orders = await fetch_ton_multisig_orders(
+            treasury, int(config["next_order_seqno"]),
+            order_seqnos=[int(intent["order_seqno"])],
+        )
+        order = orders[0] if orders else None
         if order is None:
             raise HTTPException(status_code=404, detail="Verified multisig order could not be found")
         _validate_withdrawal_multisig_order(order, withdrawal, intent, config)
@@ -2060,9 +2063,14 @@ async def _run_gram_withdrawal_multisig_observer():
                     pending = list_active_withdrawal_multisig(connection, limit=200)
                 if pending:
                     from ton_multisig import fetch_ton_multisig_orders
+                    order_seqnos = [
+                        int(item["order_seqno"]) for item in pending
+                        if item.get("order_seqno") is not None
+                    ]
                     orders = await fetch_ton_multisig_orders(
-                        treasury, int(config["next_order_seqno"]), limit=50
-                    )
+                        treasury, int(config["next_order_seqno"]),
+                        order_seqnos=order_seqnos,
+                    ) if order_seqnos else []
                     by_seqno = {int(item["order_seqno"]): item for item in orders}
                     now = int(time.time())
                     transactions: list[dict] = []
