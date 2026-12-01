@@ -14,7 +14,7 @@ from db_schema_audit import build_runtime_inventory, build_postgres_runtime_inve
 from urllib.parse import parse_qsl, urlsplit
 from pydantic import BaseModel, Field
 
-from fastapi import FastAPI, HTTPException, Header, Request, Response
+from fastapi import FastAPI, HTTPException, Header, Request, Response, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
@@ -42,6 +42,12 @@ from gram_withdrawals import (
     GramWithdrawalError, create_gram_withdrawal, initialize_gram_withdrawal_schema,
     get_gram_withdrawal, list_gram_withdrawals, transition_gram_withdrawal,
 )
+from gram_withdrawal_multisig import (
+    initialize_gram_withdrawal_multisig_schema, get_withdrawal_multisig,
+    save_prepared_proposal, record_verified_order, save_prepared_approval,
+    mark_approval_submitted, list_active_withdrawal_multisig,
+    set_withdrawal_multisig_status,
+)
 
 app = FastAPI(title="HASSLE NFT Market API", version="1.0.0")
 app.include_router(create_marketplace_router(
@@ -60,6 +66,7 @@ _telegram_webhook_secret = None
 _shadow_migration_task = None
 _deal_expiry_task = None
 _gram_deposit_task = None
+_gram_withdrawal_multisig_task = None
 
 _gram_usd_price_cache: dict[str, float] = {"price": 0.0, "fetched_at": 0.0}
 
