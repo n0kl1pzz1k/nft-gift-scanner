@@ -2118,7 +2118,8 @@ async def _run_gram_withdrawal_multisig_observer():
                                 before_lt = str(oldest_lt)
                     for item in pending:
                         withdrawal_id = str(item["withdrawal_id"])
-                        order = by_seqno.get(int(item.get("order_seqno") or -1))
+                        order_seqno = int(item["order_seqno"]) if item.get("order_seqno") is not None else -1
+                        order = by_seqno.get(order_seqno)
                         if order is None:
                             continue
                         withdrawal = {
