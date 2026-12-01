@@ -30,6 +30,106 @@ def _db():
     return _database_db(DB_PATH)
 
 
+def _verified_internal_gram_escrow_funding(
+    conn, *, deal_id: str, expected_treasury: str,
+):
+    """Validate internal-balance escrow provenance and available treasury backing."""
+    import json
+    from decimal import Decimal
+    from ton_nft_inventory import normalise_ton_address
+
+    events = conn.execute(
+        """SELECT actor_user_id,event_data,created_at
+           FROM marketplace_escrow_events
+           WHERE deal_id=? AND event_type='escrow_funded'
+           ORDER BY created_at DESC LIMIT 2""",
+        (str(deal_id),),
+    ).fetchall()
+    if len(events) != 1:
+        raise ValueError("Exactly one escrow funding event is required")
+    event = events[0]
+    try:
+        data = json.loads(event["event_data"] or "{}")
+        buyer_id = str(data["buyer_telegram_id"])
+        treasury = str(data["treasury"]).strip()
+        amount = Decimal(str(data["amount"]))
+        ledger_id = str(data["ledger_transaction_id"])
+        if (
+            data.get("provider") != "internal_gram_balance"
+            or data.get("currency") != "TON"
+            or not buyer_id.isdigit()
+            or str(event["actor_user_id"]) != buyer_id
+            or not treasury
+            or not ledger_id
+            or not amount.is_finite()
+            or amount <= 0
+            or not _ton_amount_has_valid_precision(amount)
+            or normalise_ton_address(treasury) != normalise_ton_address(expected_treasury)
+        ):
+            raise ValueError("Internal GRAM funding metadata is invalid")
+    except Exception as exc:
+        raise ValueError("Internal GRAM funding metadata is invalid") from exc
+
+    transaction = conn.execute(
+        """SELECT id,reference_type,reference_id,currency,amount
+           FROM marketplace_ledger_transactions WHERE id=?""",
+        (ledger_id,),
+    ).fetchone()
+    if (
+        transaction is None
+        or transaction["reference_type"] != "deal"
+        or str(transaction["reference_id"]) != str(deal_id)
+        or transaction["currency"] != "TON"
+        or Decimal(str(transaction["amount"])) != amount
+    ):
+        raise ValueError("Internal GRAM escrow ledger transaction does not match")
+    entries = conn.execute(
+        """SELECT account_type,account_id,direction,currency,amount
+           FROM marketplace_ledger_entries WHERE transaction_id=?""",
+        (ledger_id,),
+    ).fetchall()
+    actual_entries = {
+        (str(row["account_type"]), str(row["account_id"]), str(row["direction"]),
+         str(row["currency"]), str(row["amount"]))
+        for row in entries
+    }
+    expected_entries = {
+        ("user_balance", buyer_id, "debit", "TON", format(amount, "f")),
+        ("escrow", str(deal_id), "credit", "TON", format(amount, "f")),
+    }
+    if len(entries) != 2 or actual_entries != expected_entries:
+        raise ValueError("Internal GRAM escrow ledger entries do not match")
+
+    # A user-balance liability is not enough: the treasury must still have the
+    # corresponding on-chain asset backing before a seller payout is prepared.
+    treasury_account = f"mainnet:{treasury}"
+    treasury_entries = conn.execute(
+        """SELECT direction,amount FROM marketplace_ledger_entries
+           WHERE account_type='external_chain' AND account_id=? AND currency='TON'""",
+        (treasury_account,),
+    ).fetchall()
+    backed = Decimal("0")
+    for row in treasury_entries:
+        value = Decimal(str(row["amount"]))
+        if not value.is_finite() or value <= 0:
+            raise ValueError("Treasury ledger balance requires reconciliation")
+        if row["direction"] == "debit":
+            backed += value
+        elif row["direction"] == "credit":
+            backed -= value
+        else:
+            raise ValueError("Treasury ledger balance requires reconciliation")
+    if backed < amount:
+        raise ValueError("Treasury has insufficient ledger-backed GRAM liquidity")
+    return {
+        "buyer_telegram_id": buyer_id,
+        "treasury": treasury,
+        "amount": amount,
+        "funded_at": int(event["created_at"]),
+        "ledger_transaction_id": ledger_id,
+    }
+
+
 async def _require_ton_multisig_2_of_3(address: str) -> None:
     """Fail closed unless TonAPI confirms the configured treasury is a 2-of-3 multisig."""
     from ton_multisig import fetch_ton_multisig_config, is_two_of_three_multisig
