@@ -1614,6 +1614,7 @@ def _gram_balance_checkout_enabled_for_order(
         and os.getenv("HASSLE_TON_PAYOUT_MODE", "") == "manual_multisig_2_of_3"
         and bool(os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip())
         and bool(os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip())
+        and bool(os.getenv("HASSLE_TON_MULTISIG_CODE_HASH", "").strip())
         and bool(os.getenv("TONAPI_TOKEN", "").strip())
         and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
     )
