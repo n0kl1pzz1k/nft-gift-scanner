@@ -2918,15 +2918,16 @@ def create_marketplace_offers_router(
                 payout_event_hash = hashlib.sha256(
                     f"{deal_id}:{payload.transaction_hash}:{seller_raw}:{expected_nano}".encode("utf-8")
                 ).hexdigest()
-                record_payment_event(
-                    conn,
-                    provider="ton",
-                    provider_event_id=payload.transaction_hash,
-                    payment_intent_id=payment_intent_id,
-                    event_type="seller_payout_confirmed",
-                    payload_hash=payout_event_hash,
-                    now=now,
-                )
+                if payment_intent_id is not None:
+                    record_payment_event(
+                        conn,
+                        provider="ton",
+                        provider_event_id=payload.transaction_hash,
+                        payment_intent_id=payment_intent_id,
+                        event_type="seller_payout_confirmed",
+                        payload_hash=payout_event_hash,
+                        now=now,
+                    )
                 ledger = post_ledger_transaction(
                     conn,
                     idempotency_key=f"ton-seller-payout:{payload.transaction_hash}",
@@ -2946,7 +2947,8 @@ def create_marketplace_offers_router(
                     event_type="payout_released",
                     event_key=f"{deal_id}:ton-payout:{payload.transaction_hash}",
                     event_data={
-                        "provider": "ton",
+                        "provider": "ton_multisig",
+                        "funding_source": funding_source,
                         "provider_reference": payload.transaction_hash,
                         "seller_telegram_id": str(locked["listing_owner_id"]),
                         "seller_wallet": seller_raw,
@@ -2965,7 +2967,7 @@ def create_marketplace_offers_router(
         return {
             "deal_id": deal_id,
             "payout_status": "paid",
-            "currency": "TON",
+            "currency": "GRAM",
             "amount": payable_amount,
             "transaction_hash": payload.transaction_hash,
             "idempotent_replay": False,
