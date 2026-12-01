@@ -94,7 +94,7 @@ def _verified_internal_gram_escrow_funding(
         for row in entries
     }
     expected_entries = {
-        ("user_balance", buyer_id, "debit", "TON", format(amount, "f")),
+        ("user_balance", buyer_id, "debit", "TON", format(amount.normalize(), "f")),
         ("escrow", str(deal_id), "credit", "TON", format(amount, "f")),
     }
     if len(entries) != 2 or actual_entries != expected_entries:
