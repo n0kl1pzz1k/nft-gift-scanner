@@ -341,6 +341,7 @@ class SharedMarketplaceTests(unittest.TestCase):
                     "success": True,
                     "account": treasury,
                     "utime": int(time.time()),
+                    "total_fees": 10000000,
                     "out_msgs": [{
                         "destination": seller_wallet,
                         "value": "1250000000",
@@ -385,6 +386,7 @@ class SharedMarketplaceTests(unittest.TestCase):
         self.assertEqual(payout.json()["payout_status"], "paid")
         self.assertEqual(payout.json()["currency"], "GRAM")
         self.assertEqual(payout.json()["amount"], "1.25")
+        self.assertEqual(payout.json()["network_fee"], "0.01")
 
         with marketplace._db() as conn:
             deal_status = conn.execute(
@@ -454,9 +456,21 @@ class SharedMarketplaceTests(unittest.TestCase):
                 (deals[0],),
             ).fetchall()
             self.assertEqual(seller_payable_net, Decimal("0"))
-            self.assertEqual(treasury_net, Decimal("8.75"))
+            self.assertEqual(treasury_net, Decimal("8.74"))
             self.assertEqual(len(payout_events), 1)
-            self.assertEqual(json.loads(payout_events[0]["event_data"])["funding_source"], "internal_gram_balance")
+            payout_event_data = json.loads(payout_events[0]["event_data"])
+            self.assertEqual(payout_event_data["funding_source"], "internal_gram_balance")
+            self.assertEqual(payout_event_data["network_fee_nano"], "10000000")
+            fee_entries = conn.execute(
+                """SELECT le.direction,le.amount FROM marketplace_ledger_entries le
+                   JOIN marketplace_ledger_transactions lt ON lt.id=le.transaction_id
+                   WHERE lt.reference_type='withdrawal_fee' AND lt.reference_id=?
+                     AND le.account_type='network_fee_expense' AND le.currency='TON'""",
+                (deals[0],),
+            ).fetchall()
+            self.assertEqual(len(fee_entries), 1)
+            self.assertEqual(fee_entries[0]["direction"], "debit")
+            self.assertEqual(Decimal(str(fee_entries[0]["amount"])), Decimal("0.01"))
             self.assertEqual(payment_count, 1)
             funding_data = json.loads(funded_events[0]["event_data"])
             self.assertEqual(funding_data["provider"], "internal_gram_balance")
