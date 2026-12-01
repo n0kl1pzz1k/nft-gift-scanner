@@ -820,6 +820,284 @@ def create_marketplace_offers_router(
             "idempotent_replay": False,
         }
 
+    @router.post("/deals/{deal_id}/gram-balance-checkout")
+    async def create_gram_balance_checkout(
+        deal_id: str,
+        payload: BuyNowRequest,
+        x_telegram_init_data: str | None = Header(default=None),
+    ):
+        """Pay a verified TON-denominated listing from the buyer's internal GRAM balance."""
+        import hashlib
+        from ton_nft_inventory import fetch_nft_owner, normalise_ton_address
+        from marketplace_payments import (
+            PaymentConflict, PaymentStateError, append_escrow_event,
+            post_ledger_transaction, transition_deal_status,
+        )
+
+        user = _require_user(x_telegram_init_data, verify_telegram_init_data)
+        buyer_id = str(user["id"])
+        _enforce_user_rate_limit(buyer_id, "gram_balance_checkout", 5)
+        if os.getenv("HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED", "0") != "1":
+            raise HTTPException(status_code=503, detail="GRAM balance checkout is not enabled")
+        if (
+            os.getenv("HASSLE_TON_NETWORK", "mainnet").strip().lower() != "mainnet"
+            or os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") != "1"
+            or os.getenv("HASSLE_TON_PAYOUT_MODE", "") != "manual_multisig_2_of_3"
+            or not os.getenv("TONAPI_TOKEN", "").strip()
+        ):
+            raise HTTPException(status_code=503, detail="Verified Mainnet GRAM multisig settlement is not configured")
+        treasury = os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip()
+        expected_treasury = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
+        if not treasury or not expected_treasury:
+            raise HTTPException(status_code=503, detail="Pinned GRAM treasury is not configured")
+
+        digest = hashlib.sha256(
+            f"{deal_id}|{buyer_id}|{payload.idempotency_key}".encode("utf-8")
+        ).hexdigest()
+        ledger_key = f"gram-balance-checkout:{digest}"
+
+        # Check a completed replay before any live-owner call. The asset may
+        # already belong to the buyer after a successful delivery.
+        with _db() as conn:
+            deal = conn.execute(
+                """SELECT d.*,o.status AS listing_status,o.currency AS listing_currency,
+                          o.asset_id,a.source,a.asset_type,a.external_asset_id,
+                          a.owner_telegram_id,a.status AS asset_status
+                   FROM marketplace_deals d
+                   JOIN marketplace_orders o ON o.id=d.order_id
+                   JOIN verified_assets a ON a.id=o.asset_id
+                   WHERE d.id=?""",
+                (deal_id,),
+            ).fetchone()
+            if deal is None or str(deal["offer_sender_id"]) != buyer_id:
+                raise HTTPException(status_code=404, detail="Deal not found")
+            amount = Decimal(str(deal["agreed_amount"]))
+            if not amount.is_finite() or amount <= 0 or not _ton_amount_has_valid_precision(amount):
+                raise HTTPException(status_code=409, detail="Deal has an invalid GRAM amount")
+            prior = conn.execute(
+                "SELECT id FROM marketplace_ledger_transactions WHERE idempotency_key=?",
+                (ledger_key,),
+            ).fetchone()
+            if prior is not None:
+                if deal["status"] not in {"paid", "delivery_pending", "completed", "disputed"}:
+                    raise HTTPException(status_code=409, detail="GRAM payment ledger and deal state require reconciliation")
+                begin_write(conn, f"deal:{deal_id}", f"user-balance:{buyer_id}")
+                replay = post_ledger_transaction(
+                    conn, idempotency_key=ledger_key, reference_type="deal",
+                    reference_id=deal_id, currency="TON",
+                    debit_account=("user_balance", buyer_id),
+                    credit_account=("escrow", deal_id),
+                    debit_amount=amount, credit_amount=amount,
+                )
+                conn.rollback()
+                return {
+                    "deal_id": deal_id, "status": deal["status"],
+                    "currency": "GRAM", "ledger_currency": "TON",
+                    "amount": format(amount, "f"),
+                    "ledger_transaction_id": prior["id"],
+                    "idempotent_replay": True,
+                }
+            if (
+                deal["status"] != "payment_not_enabled"
+                or deal["listing_status"] != "matched"
+                or deal["currency"] != "TON"
+                or deal["listing_currency"] != "TON"
+                or deal["asset_status"] != "verified"
+                or str(deal["owner_telegram_id"]) != str(deal["listing_owner_id"])
+                or deal["source"] not in {"ton_nft", "telegram_gift"}
+                or deal["asset_type"] not in {"gift", "username", "number"}
+                or str(deal["listing_owner_id"]) == buyer_id
+            ):
+                raise HTTPException(status_code=409, detail="Deal or verified asset is not eligible for GRAM balance checkout")
+            seller_id = str(deal["listing_owner_id"])
+            wallets = conn.execute(
+                """SELECT telegram_id,address FROM verified_wallets
+                   WHERE telegram_id IN (?,?) AND network='-239' AND revoked_at IS NULL""",
+                (buyer_id, seller_id),
+            ).fetchall()
+            wallet_map = {str(row["telegram_id"]): str(row["address"]) for row in wallets}
+            if buyer_id not in wallet_map or seller_id not in wallet_map:
+                raise HTTPException(status_code=409, detail="Buyer and seller must link TON-Proof verified Mainnet wallets")
+            if deal["source"] == "telegram_gift":
+                gift_ref = conn.execute(
+                    """SELECT r.owned_gift_id
+                       FROM telegram_business_gift_refs r
+                       JOIN telegram_business_connections c
+                         ON c.telegram_id=r.owner_telegram_id
+                        AND c.business_connection_id=r.business_connection_id
+                       WHERE r.asset_id=? AND r.owner_telegram_id=?
+                         AND c.is_enabled=TRUE
+                         AND c.can_transfer_and_upgrade_gifts=TRUE""",
+                    (deal["asset_id"], seller_id),
+                ).fetchone()
+                if gift_ref is None:
+                    raise HTTPException(status_code=409, detail="Seller's Telegram Business gift transfer permission is unavailable")
+
+        # The payout treasury must be the pinned live 2-of-3 contract with no
+        # proposer bypass. A configured address alone is never sufficient.
+        try:
+            from ton_multisig import _raw_address, fetch_ton_multisig_config, is_two_of_three_multisig
+            if _raw_address(treasury) != _raw_address(expected_treasury):
+                raise ValueError("Treasury does not match the pinned multisig address")
+            config = await fetch_ton_multisig_config(expected_treasury)
+            proposers = config.get("proposers") if isinstance(config, dict) else None
+            if not is_two_of_three_multisig(config, expected_treasury) or not isinstance(proposers, list) or proposers:
+                raise ValueError("Treasury must be the exact 2-of-3 multisig with an empty proposer set")
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Pinned 2-of-3 GRAM treasury could not be verified") from exc
+
+        if deal["source"] == "ton_nft":
+            try:
+                seller_raw = normalise_ton_address(wallet_map[seller_id])
+                live_owner = await fetch_nft_owner(str(deal["external_asset_id"]))
+                actual_owner = normalise_ton_address(str(live_owner.get("owner_address") or ""))
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail="Live TON NFT ownership is temporarily unavailable") from exc
+            if live_owner.get("is_scam") is True or live_owner.get("trust") == "blacklist" or actual_owner != seller_raw:
+                raise HTTPException(status_code=409, detail="Seller no longer owns this TON NFT; no GRAM was charged")
+
+        now = int(time.time())
+        with _db() as conn:
+            begin_write(conn, f"deal:{deal_id}", f"user-balance:{buyer_id}")
+            locked_deal = conn.execute(
+                select_for_update(conn, """SELECT d.*,o.status AS listing_status,
+                    o.currency AS listing_currency,o.asset_id,a.source,a.asset_type,
+                    a.owner_telegram_id,a.status AS asset_status
+                    FROM marketplace_deals d
+                    JOIN marketplace_orders o ON o.id=d.order_id
+                    JOIN verified_assets a ON a.id=o.asset_id
+                    WHERE d.id=?"""),
+                (deal_id,),
+            ).fetchone()
+            if locked_deal is None or str(locked_deal["offer_sender_id"]) != buyer_id:
+                conn.rollback()
+                raise HTTPException(status_code=404, detail="Deal not found")
+            if (
+                locked_deal["status"] != "payment_not_enabled"
+                or locked_deal["listing_status"] != "matched"
+                or locked_deal["currency"] != "TON"
+                or locked_deal["listing_currency"] != "TON"
+                or locked_deal["asset_status"] != "verified"
+                or str(locked_deal["owner_telegram_id"]) != str(locked_deal["listing_owner_id"])
+                or locked_deal["source"] not in {"ton_nft", "telegram_gift"}
+                or str(locked_deal["listing_owner_id"]) == buyer_id
+            ):
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Deal or asset state changed before GRAM payment")
+            if locked_deal["source"] == "telegram_gift":
+                gift_ref = conn.execute(
+                    """SELECT r.owned_gift_id
+                       FROM telegram_business_gift_refs r
+                       JOIN telegram_business_connections c
+                         ON c.telegram_id=r.owner_telegram_id
+                        AND c.business_connection_id=r.business_connection_id
+                       WHERE r.asset_id=? AND r.owner_telegram_id=?
+                         AND c.is_enabled=TRUE
+                         AND c.can_transfer_and_upgrade_gifts=TRUE""",
+                    (locked_deal["asset_id"], str(locked_deal["listing_owner_id"])),
+                ).fetchone()
+                if gift_ref is None:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Telegram Business gift transfer permission was revoked")
+            wallet_rows = conn.execute(
+                """SELECT telegram_id FROM verified_wallets
+                   WHERE telegram_id IN (?,?) AND network='-239' AND revoked_at IS NULL""",
+                (buyer_id, str(locked_deal["listing_owner_id"])),
+            ).fetchall()
+            if {str(row["telegram_id"]) for row in wallet_rows} != {buyer_id, str(locked_deal["listing_owner_id"])}:
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="A buyer or seller TON-Proof wallet was revoked")
+            amount = Decimal(str(locked_deal["agreed_amount"]))
+            if not amount.is_finite() or amount <= 0 or not _ton_amount_has_valid_precision(amount):
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Deal has an invalid GRAM amount")
+
+            balance_rows = conn.execute(
+                """SELECT direction,amount FROM marketplace_ledger_entries
+                   WHERE account_type='user_balance' AND account_id=? AND currency='TON'""",
+                (buyer_id,),
+            ).fetchall()
+            available = Decimal("0")
+            for entry in balance_rows:
+                entry_amount = Decimal(str(entry["amount"]))
+                if not entry_amount.is_finite() or entry_amount <= 0:
+                    conn.rollback()
+                    raise HTTPException(status_code=503, detail="GRAM balance requires reconciliation")
+                if entry["direction"] == "credit":
+                    available += entry_amount
+                elif entry["direction"] == "debit":
+                    available -= entry_amount
+                else:
+                    conn.rollback()
+                    raise HTTPException(status_code=503, detail="GRAM balance requires reconciliation")
+            if available < amount:
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Insufficient available GRAM balance")
+
+            try:
+                ledger = post_ledger_transaction(
+                    conn, idempotency_key=ledger_key, reference_type="deal",
+                    reference_id=deal_id, currency="TON",
+                    debit_account=("user_balance", buyer_id),
+                    credit_account=("escrow", deal_id),
+                    debit_amount=amount, credit_amount=amount, now=now,
+                )
+                transition_deal_status(
+                    conn, deal_id=deal_id, new_status="awaiting_payment",
+                    actor_user_id=buyer_id,
+                    idempotency_key=f"{deal_id}:gram-balance:{digest}:requested",
+                    event_type="deal_payment_requested",
+                    event_data={"provider": "internal_gram_balance", "currency": "GRAM", "amount": format(amount, "f")},
+                    now=now,
+                )
+                transition_deal_status(
+                    conn, deal_id=deal_id, new_status="payment_pending",
+                    actor_user_id=buyer_id,
+                    idempotency_key=f"{deal_id}:gram-balance:{digest}:pending",
+                    event_type="payment_pending",
+                    event_data={"provider": "internal_gram_balance", "currency": "GRAM"},
+                    now=now,
+                )
+                transition_deal_status(
+                    conn, deal_id=deal_id, new_status="paid",
+                    actor_user_id=buyer_id,
+                    idempotency_key=f"{deal_id}:gram-balance:{digest}:confirmed",
+                    event_type="payment_confirmed",
+                    event_data={"provider": "internal_gram_balance", "currency": "GRAM", "amount": format(amount, "f")},
+                    now=now,
+                )
+                append_escrow_event(
+                    conn, deal_id=deal_id, actor_user_id=buyer_id,
+                    event_type="escrow_funded",
+                    event_key=f"{deal_id}:gram-balance:{digest}:escrow",
+                    event_data={
+                        "provider": "internal_gram_balance",
+                        "currency": "TON",
+                        "display_currency": "GRAM",
+                        "amount": format(amount, "f"),
+                        "buyer_telegram_id": buyer_id,
+                        "treasury": expected_treasury,
+                        "ledger_transaction_id": ledger["id"],
+                    },
+                    now=now,
+                )
+                conn.commit()
+            except (PaymentConflict, PaymentStateError) as exc:
+                conn.rollback()
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except Exception as exc:
+                conn.rollback()
+                raise HTTPException(status_code=503, detail="GRAM checkout could not be committed safely") from exc
+
+        return {
+            "deal_id": deal_id,
+            "status": "paid",
+            "currency": "GRAM",
+            "amount": format(amount, "f"),
+            "ledger_transaction_id": ledger["id"],
+            "idempotent_replay": bool(ledger.get("idempotent_replay")),
+        }
+
     @router.get("/offers")
     async def list_offers(
         status: str = Query(default="all", pattern="^(pending|accepted|declined|withdrawn|all)$"),
