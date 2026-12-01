@@ -2991,7 +2991,7 @@ def create_marketplace_offers_router(
                     fee_ledger = post_ledger_transaction(
                         conn,
                         idempotency_key=f"ton-seller-payout-fee:{payload.transaction_hash}",
-                        reference_type="withdrawal_fee",
+                        reference_type="fee",
                         reference_id=deal_id,
                         currency="TON",
                         debit_account=("network_fee_expense", deal_id),
