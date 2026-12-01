@@ -1806,8 +1806,8 @@
       return;
     }
     notice = lang === 'ru'
-      ? 'Запрос на создание ордера отправлен. Обнови список после подтверждения сети.'
-      : 'Order proposal submitted. Refresh the list after network confirmation.';
+      ? 'Проверяем состояние ордера в блокчейне. Не отправляй запрос повторно.'
+      : 'Reconciling the order on-chain. Do not resubmit the request.';
     await loadAdminOverview();
   }
 
@@ -1818,8 +1818,8 @@
       return;
     }
     notice = lang === 'ru'
-      ? 'Подпись отправлена. После подтверждения в сети обнови список ордеров.'
-      : 'Approval submitted. Refresh the order list after the network confirms it.';
+      ? 'Проверяем подтверждение в блокчейне. Не отправляй подпись повторно.'
+      : 'Reconciling the approval on-chain. Do not resubmit it.';
     await loadAdminOverview();
   }
 
@@ -2588,14 +2588,16 @@
                   {#if withdrawal.first_signer_address}<small>{lang==='ru'?'Первый подписант':'First signer'}: {String(withdrawal.first_signer_address)}</small>{/if}
                 {/if}
                 {#if withdrawal.status === 'queued'}
-                  <button class="match-button" type="button" onclick={()=>prepareGramWithdrawalProposal(withdrawal)} disabled={treasuryWithdrawalActionBusy !== '' || !walletConnected || adminTreasury?.status !== 'verified'}>{treasuryWithdrawalActionBusy===String(withdrawal.id)?'…':(lang==='ru'?'Создать ордер 1/2':'Create order 1/2')}</button>
-                  {#if treasuryWithdrawalProposalId === String(withdrawal.id)}
+                  {#if withdrawal.multisig_status === 'proposal_prepared'}
                     <button class="refresh-button" type="button" onclick={()=>verifyGramWithdrawalProposal(String(withdrawal.id))}>{lang==='ru'?'Проверить ордер':'Verify order'}</button>
+                  {:else}
+                    <button class="match-button" type="button" onclick={()=>prepareGramWithdrawalProposal(withdrawal)} disabled={treasuryWithdrawalActionBusy !== '' || !walletConnected || adminTreasury?.status !== 'verified'}>{treasuryWithdrawalActionBusy===String(withdrawal.id)?'…':(lang==='ru'?'Создать ордер 1/2':'Create order 1/2')}</button>
                   {/if}
                 {:else if withdrawal.status === 'awaiting_multisig'}
-                  <button class="match-button" type="button" onclick={()=>prepareGramWithdrawalApproval(withdrawal)} disabled={treasuryWithdrawalActionBusy !== '' || !walletConnected || adminTreasury?.status !== 'verified'}>{treasuryWithdrawalActionBusy===String(withdrawal.id)?'…':(lang==='ru'?'Подготовить подпись 2/2':'Prepare approval 2/2')}</button>
-                  {#if treasuryWithdrawalApprovalId === String(withdrawal.id)}
+                  {#if withdrawal.multisig_status === 'approval_prepared' || withdrawal.multisig_status === 'approval_submitted'}
                     <button class="refresh-button" type="button" onclick={()=>verifyGramWithdrawalApproval(String(withdrawal.id))}>{lang==='ru'?'Проверить подпись':'Verify approval'}</button>
+                  {:else}
+                    <button class="match-button" type="button" onclick={()=>prepareGramWithdrawalApproval(withdrawal)} disabled={treasuryWithdrawalActionBusy !== '' || !walletConnected || adminTreasury?.status !== 'verified'}>{treasuryWithdrawalActionBusy===String(withdrawal.id)?'…':(lang==='ru'?'Подготовить подпись 2/2':'Prepare approval 2/2')}</button>
                   {/if}
                 {/if}
               </div>
