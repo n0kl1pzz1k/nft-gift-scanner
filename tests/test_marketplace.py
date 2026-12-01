@@ -9,6 +9,7 @@ import time
 from urllib.parse import urlencode
 from unittest.mock import AsyncMock, patch
 import asyncio
+from decimal import Decimal
 
 from fastapi.testclient import TestClient
 
