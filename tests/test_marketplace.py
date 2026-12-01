@@ -429,7 +429,7 @@ class SharedMarketplaceTests(unittest.TestCase):
                    WHERE account_type='seller_payable' AND account_id='101'
                      AND currency='TON' AND transaction_id IN (
                        SELECT id FROM marketplace_ledger_transactions
-                       WHERE reference_type='deal' AND reference_id=?
+                       WHERE reference_id=?
                      )""",
                 (deals[0],),
             ).fetchall()
