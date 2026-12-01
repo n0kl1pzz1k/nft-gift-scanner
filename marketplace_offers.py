@@ -944,6 +944,7 @@ def create_marketplace_offers_router(
             or os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") != "1"
             or os.getenv("HASSLE_TON_PAYOUT_MODE", "") != "manual_multisig_2_of_3"
             or not os.getenv("TONAPI_TOKEN", "").strip()
+            or not os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip()
         ):
             raise HTTPException(status_code=503, detail="Verified Mainnet GRAM multisig settlement is not configured")
         treasury = os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip()
@@ -1176,7 +1177,7 @@ def create_marketplace_offers_router(
                         "display_currency": "GRAM",
                         "amount": format(amount, "f"),
                         "buyer_telegram_id": buyer_id,
-                        "treasury": expected_treasury,
+                        "treasury": treasury,
                         "ledger_transaction_id": ledger["id"],
                     },
                     now=now,
