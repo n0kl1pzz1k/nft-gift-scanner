@@ -104,6 +104,7 @@ class SharedMarketplaceTests(unittest.TestCase):
     def test_checkout_gate_blocks_asset_sources_without_a_delivery_adapter(self):
         with patch.dict(os.environ, {
             "HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED": "1",
+            "HASSLE_TEST_ALLOW_UNVERIFIED_ASSETS": "0",
             "HASSLE_TON_CHECKOUT_ENABLED": "0",
             "HASSLE_TON_NETWORK": "mainnet",
             "HASSLE_TON_CUSTODY_ACKNOWLEDGED": "1",
@@ -211,6 +212,8 @@ class SharedMarketplaceTests(unittest.TestCase):
                 "signers": signers, "proposers": [],
             }
             with patch("ton_multisig.fetch_ton_multisig_config", new=AsyncMock(return_value=config)), patch(
+                "ton_multisig.is_two_of_three_multisig", return_value=True,
+            ), patch(
                 "ton_nft_inventory.fetch_nft_owner",
                 new=AsyncMock(side_effect=[
                     {"owner_address": seller_wallet, "is_scam": False},
@@ -1333,6 +1336,7 @@ class SharedMarketplaceTests(unittest.TestCase):
             "HASSLE_TON_CUSTODY_ACKNOWLEDGED":"1",
             "HASSLE_TON_PAYOUT_MODE":"manual_multisig_2_of_3",
             "HASSLE_TON_TREASURY_ADDRESS":treasury,
+            "HASSLE_TON_MULTISIG_EXPECTED_ADDRESS":treasury,
         }
         with patch.dict(os.environ, payout_flags), patch(
             "marketplace_offers._require_ton_multisig_2_of_3", new=AsyncMock(return_value=None),
