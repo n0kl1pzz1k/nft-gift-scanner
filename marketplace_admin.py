@@ -622,7 +622,7 @@ def create_marketplace_admin_router(verify_admin):
                           m.second_signer_address,m.status AS multisig_status
                    FROM gram_withdrawals w
                    LEFT JOIN gram_withdrawal_multisig m ON m.withdrawal_id=w.id""" + where.replace("status=?", "w.status=?") +
-                " ORDER BY created_at DESC LIMIT ?",
+                " ORDER BY w.created_at DESC LIMIT ?",
                 (*values, limit),
             ).fetchall()
         return {"items": [dict(row) for row in rows]}
