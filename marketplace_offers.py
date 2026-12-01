@@ -2895,6 +2895,19 @@ def create_marketplace_offers_router(
                     break
             if not paid:
                 raise HTTPException(status_code=409, detail="TON transaction does not contain the exact payout to the verified seller wallet")
+            network_fee_nano = 0
+            network_fee_amount = Decimal("0")
+            if funding_source == "internal_gram_balance":
+                try:
+                    raw_fee = transaction.get("total_fees")
+                    if isinstance(raw_fee, bool):
+                        raise ValueError("Invalid TON fee value")
+                    network_fee_nano = int(raw_fee)
+                    if network_fee_nano <= 0 or network_fee_nano > 1_000_000_000:
+                        raise ValueError("TON payout network fee is outside the supported reconciliation range")
+                    network_fee_amount = Decimal(network_fee_nano) / Decimal(1_000_000_000)
+                except Exception as exc:
+                    raise HTTPException(status_code=503, detail="TONAPI did not provide a valid total_fees value; payout ledger reconciliation is blocked") from exc
         except HTTPException:
             raise
         except Exception as exc:
@@ -2973,6 +2986,20 @@ def create_marketplace_offers_router(
                     credit_amount=payable_amount,
                     now=now,
                 )
+                fee_ledger = None
+                if funding_source == "internal_gram_balance":
+                    fee_ledger = post_ledger_transaction(
+                        conn,
+                        idempotency_key=f"ton-seller-payout-fee:{payload.transaction_hash}",
+                        reference_type="withdrawal_fee",
+                        reference_id=deal_id,
+                        currency="TON",
+                        debit_account=("network_fee_expense", deal_id),
+                        credit_account=payout_credit_account,
+                        debit_amount=network_fee_amount,
+                        credit_amount=network_fee_amount,
+                        now=now,
+                    )
                 append_escrow_event(
                     conn,
                     deal_id=deal_id,
@@ -2988,6 +3015,9 @@ def create_marketplace_offers_router(
                         "ledger_transaction_id": ledger["id"],
                         "currency": "TON",
                         "amount": payable_amount,
+                        "network_fee_nano": str(network_fee_nano),
+                        "network_fee_gram": format(network_fee_amount, "f"),
+                        "network_fee_ledger_transaction_id": fee_ledger["id"] if fee_ledger else None,
                         "settlement_status": "paid",
                         "custody_mode": "manual_multisig_2_of_3",
                     },
@@ -3006,6 +3036,7 @@ def create_marketplace_offers_router(
             "payout_status": "paid",
             "currency": "GRAM",
             "amount": payable_amount,
+            "network_fee": format(network_fee_amount, "f"),
             "transaction_hash": payload.transaction_hash,
             "idempotent_replay": False,
         }
