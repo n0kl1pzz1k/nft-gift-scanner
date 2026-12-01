@@ -288,6 +288,102 @@ class SharedMarketplaceTests(unittest.TestCase):
             self.assertEqual(delivered.status_code, 200, delivered.text)
             self.assertEqual(delivered.json()["status"], "completed")
 
+        signer_wallet = signers[0]
+        with marketplace._db() as conn:
+            conn.execute(
+                """INSERT INTO verified_wallets
+                   (network,address,telegram_id,public_key,state_init_hash,created_at,last_verified_at,revoked_at)
+                   VALUES ('-239',?,?,?,?,?,?,NULL)""",
+                (signer_wallet, "202", "ef" * 32, "12" * 32, int(time.time()), int(time.time())),
+            )
+            conn.commit()
+
+        prepared_payload = {
+            "payload_sha256": "a" * 64,
+            "actions_payload_hash": "b" * 64,
+            "attached_value_nano": "1000000000",
+            "payload": "te6ccgEBAQEAAwAAAg==",
+            "action_count": 1,
+            "actions": [{"type": "transfer", "destination": seller_wallet, "amount_nano": "1250000000"}],
+        }
+        with patch.dict(os.environ, {
+            "ADMIN_TELEGRAM_IDS": "202",
+            "HASSLE_TON_MULTISIG_EXPECTED_ADDRESS": treasury,
+            "TONAPI_TOKEN": "test-token",
+        }), patch(
+            "ton_multisig.fetch_ton_multisig_config", new=AsyncMock(return_value=config),
+        ), patch(
+            "ton_multisig.is_two_of_three_multisig", return_value=True,
+        ), patch(
+            "ton_multisig_transactions.build_native_gram_transfer_actions_boc",
+            return_value="test-actions-boc",
+        ), patch(
+            "ton_multisig_transactions.build_new_order_payload",
+            return_value=prepared_payload,
+        ):
+            prepared_payout = self.client.post(
+                f"/api/marketplace/admin/deals/{deals[0]}/prepare-gram-seller-payout",
+                headers=buyer_headers,
+                json={"wallet_address": signer_wallet},
+            )
+        self.assertEqual(prepared_payout.status_code, 200, prepared_payout.text)
+        self.assertEqual(prepared_payout.json()["status"], "prepared_unsigned")
+        self.assertEqual(prepared_payout.json()["amount"], "1.25")
+        self.assertFalse(prepared_payout.json()["review"]["approval_safe"])
+
+        class FakeInternalPayoutResponse:
+            def raise_for_status(self):
+                return None
+            def json(self):
+                return {
+                    "success": True,
+                    "account": treasury,
+                    "utime": int(time.time()),
+                    "out_msgs": [{
+                        "destination": seller_wallet,
+                        "value": "1250000000",
+                    }],
+                }
+
+        class FakeInternalPayoutClient:
+            def __init__(self, **kwargs):
+                pass
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return False
+            async def get(self, url, headers):
+                return FakeInternalPayoutResponse()
+
+        payout_flags = {
+            "ADMIN_TELEGRAM_IDS": "202",
+            "TONAPI_TOKEN": "test-token",
+            "HASSLE_TON_CUSTODY_ACKNOWLEDGED": "1",
+            "HASSLE_TON_PAYOUT_MODE": "manual_multisig_2_of_3",
+            "HASSLE_TON_TREASURY_ADDRESS": treasury,
+            "HASSLE_TON_MULTISIG_EXPECTED_ADDRESS": treasury,
+        }
+        with patch.dict(os.environ, payout_flags), patch(
+            "marketplace_offers._require_ton_multisig_2_of_3",
+            new=AsyncMock(return_value=None),
+        ), patch(
+            "marketplace_offers._enforce_user_rate_limit",
+        ), patch(
+            "httpx.AsyncClient", FakeInternalPayoutClient,
+        ):
+            payout = self.client.post(
+                f"/api/marketplace/admin/deals/{deals[0]}/execute-ton-seller-payout",
+                headers=buyer_headers,
+                json={
+                    "transaction_hash": "cd" * 32,
+                    "idempotency_key": "gram-balance-seller-payout-001",
+                },
+            )
+        self.assertEqual(payout.status_code, 200, payout.text)
+        self.assertEqual(payout.json()["payout_status"], "paid")
+        self.assertEqual(payout.json()["currency"], "GRAM")
+        self.assertEqual(payout.json()["amount"], "1.25")
+
         with marketplace._db() as conn:
             deal_status = conn.execute(
                 "SELECT status FROM marketplace_deals WHERE id=?", (deals[0],)
@@ -328,6 +424,37 @@ class SharedMarketplaceTests(unittest.TestCase):
             self.assertEqual(delivered_owner, "202")
             self.assertEqual(len(seller_payable), 1)
             self.assertEqual(Decimal(str(seller_payable[0]["amount"])), Decimal("1.25"))
+            seller_payable_balance = conn.execute(
+                """SELECT direction,amount FROM marketplace_ledger_entries
+                   WHERE account_type='seller_payable' AND account_id='101'
+                     AND currency='TON' AND transaction_id IN (
+                       SELECT id FROM marketplace_ledger_transactions
+                       WHERE reference_type='deal' AND reference_id=?
+                     )""",
+                (deals[0],),
+            ).fetchall()
+            seller_payable_net = sum(
+                (Decimal(str(row["amount"])) if row["direction"] == "credit" else -Decimal(str(row["amount"])))
+                for row in seller_payable_balance
+            )
+            treasury_entries = conn.execute(
+                """SELECT direction,amount FROM marketplace_ledger_entries
+                   WHERE account_type='external_chain' AND account_id=? AND currency='TON'""",
+                (f"mainnet:{treasury}",),
+            ).fetchall()
+            treasury_net = sum(
+                (Decimal(str(row["amount"])) if row["direction"] == "debit" else -Decimal(str(row["amount"])))
+                for row in treasury_entries
+            )
+            payout_events = conn.execute(
+                """SELECT event_data FROM marketplace_escrow_events
+                   WHERE deal_id=? AND event_type='payout_released'""",
+                (deals[0],),
+            ).fetchall()
+            self.assertEqual(seller_payable_net, Decimal("0"))
+            self.assertEqual(treasury_net, Decimal("8.75"))
+            self.assertEqual(len(payout_events), 1)
+            self.assertEqual(json.loads(payout_events[0]["event_data"])["funding_source"], "internal_gram_balance")
             self.assertEqual(payment_count, 1)
             funding_data = json.loads(funded_events[0]["event_data"])
             self.assertEqual(funding_data["provider"], "internal_gram_balance")
