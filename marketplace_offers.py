@@ -1676,9 +1676,12 @@ def create_marketplace_offers_router(
             begin_write(conn, f"deal:{deal_id}")
             deal = conn.execute(
                 select_for_update(conn, """SELECT d.*, o.status AS listing_status, o.currency AS listing_currency,
-                    o.asset_id AS listing_asset_id
+                    o.asset_id AS listing_asset_id, a.source AS asset_source,
+                    a.asset_type AS asset_type, a.status AS asset_status,
+                    a.owner_telegram_id AS asset_owner_id
                     FROM marketplace_deals d
                     JOIN marketplace_orders o ON o.id = d.order_id
+                    LEFT JOIN verified_assets a ON a.id = o.asset_id
                     WHERE d.id = ?"""),
                 (deal_id,),
             ).fetchone()
@@ -1698,14 +1701,29 @@ def create_marketplace_offers_router(
                 conn.rollback()
                 raise HTTPException(status_code=409, detail="Telegram Stars amount must be a positive whole number")
             if not _test_unverified_assets_allowed():
-                verified = conn.execute(
-                    """SELECT 1 FROM verified_assets
-                       WHERE id = ? AND owner_telegram_id = ? AND status = 'verified'""",
-                    (deal["listing_asset_id"], deal["listing_owner_id"]),
-                ).fetchone()
-                if verified is None:
+                if (
+                    deal["asset_source"] != "telegram_gift"
+                    or deal["asset_type"] != "gift"
+                    or deal["asset_status"] != "verified"
+                    or str(deal["asset_owner_id"]) != str(deal["listing_owner_id"])
+                ):
                     conn.rollback()
-                    raise HTTPException(status_code=409, detail="The seller asset is not currently verified")
+                    raise HTTPException(status_code=409, detail="Telegram Stars checkout currently supports only verified Telegram Business gifts")
+                gift_ref = conn.execute(
+                    """SELECT r.owned_gift_id
+                       FROM telegram_business_gift_refs r
+                       JOIN telegram_business_connections c
+                         ON c.telegram_id=r.owner_telegram_id
+                        AND c.business_connection_id=r.business_connection_id
+                       WHERE r.asset_id=? AND r.owner_telegram_id=?
+                         AND c.is_enabled=TRUE
+                         AND c.can_transfer_and_upgrade_gifts=TRUE
+                       LIMIT 1""",
+                    (deal["listing_asset_id"], str(deal["listing_owner_id"])),
+                ).fetchone()
+                if gift_ref is None or not str(gift_ref["owned_gift_id"] or "").strip():
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Seller Telegram Business gift transfer permission is not verified")
             if deal["status"] == "payment_not_enabled":
                 transition_deal_status(
                     conn,
