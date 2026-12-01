@@ -29,13 +29,15 @@
       transaction: { validUntil: number; network: string; messages: Array<{ address: string; amount: string; payload?: string }> };
     } | null;
     onMultisigProposalSent?: () => Promise<void> | void;
+    onLinkedWalletsChange?: (items: Array<{ address: string; network: string }>) => void;
   };
 
-  let { api, authToken, lang, onVerified, deliveryRequest = null, onDeliverySent = () => {}, paymentRequest = null, onPaymentSent = () => {}, depositRequest = null, onDepositSent = () => {}, multisigApprovalRequest = null, onMultisigApprovalSent = () => {}, multisigProposalRequest = null, onMultisigProposalSent = () => {} }: Props = $props();
+  let { api, authToken, lang, onVerified, deliveryRequest = null, onDeliverySent = () => {}, paymentRequest = null, onPaymentSent = () => {}, depositRequest = null, onDepositSent = () => {}, multisigApprovalRequest = null, onMultisigApprovalSent = () => {}, multisigProposalRequest = null, onMultisigProposalSent = () => {}, onLinkedWalletsChange = () => {} }: Props = $props();
   let tonConnect = $state<TonConnectUIInstance | null>(null);
   let busy = $state(false);
   let address = $state('');
   let network = $state('');
+  let linkedWallets = $state<Array<{ address: string; network: string }>>([]);
   let status = $state<'idle' | 'connected' | 'verified' | 'error'>('idle');
   let message = $state('');
   let paymentSubmitted = $state(false);
@@ -67,7 +69,7 @@
     return { 'Content-Type': 'application/json', 'X-Telegram-Init-Data': authToken };
   }
 
-  async function loadLinkedWallet() {
+  async function refreshLinkedWallets() {
     if (!authToken) return;
     try {
       const response = await fetch(api + '/api/ton-proof/wallets/me', {
@@ -75,7 +77,21 @@
       });
       if (!response.ok) return;
       const data = await response.json();
-      const first = Array.isArray(data.items) ? data.items[0] : null;
+      linkedWallets = Array.isArray(data.items)
+        ? data.items.filter((item: any) => typeof item?.address === 'string' && typeof item?.network === 'string')
+            .map((item: any) => ({ address: item.address, network: item.network }))
+        : [];
+      onLinkedWalletsChange(linkedWallets);
+    } catch {
+      // Keep the last server-confirmed wallet list on transient failures.
+    }
+  }
+
+  async function loadLinkedWallet() {
+    if (!authToken) return;
+    try {
+      await refreshLinkedWallets();
+      const first = linkedWallets[0];
       if (first?.address) {
         address = first.address;
         network = first.network || '';
@@ -142,6 +158,7 @@
             status = 'verified';
             message = copy.verified;
             onVerified(address);
+            await refreshLinkedWallets();
           } catch (error) {
             status = 'error';
             message = error instanceof Error ? error.message : copy.failed;
@@ -186,6 +203,8 @@
       address = '';
       network = '';
       status = 'idle';
+      linkedWallets = linkedWallets.filter((item) => !(item.address === address && item.network === network));
+      onLinkedWalletsChange(linkedWallets);
       onVerified('');
       message = '';
       try {
@@ -432,7 +451,17 @@
         <small>{address.slice(0, 8)}…{address.slice(-8)}</small>
       </div>
       <span class="ton-wallet-network">GRAM</span>
+      <button class="ton-wallet-disconnect" type="button" onclick={connectWallet} disabled={busy}>{lang === 'ru' ? '＋ Добавить' : '＋ Add signer'}</button>
       <button class="ton-wallet-disconnect" type="button" onclick={revokeWallet} disabled={busy}>{busy ? '…' : copy.disconnect}</button>
+    </div>
+    {#if linkedWallets.length > 1}
+      <div class="ton-wallet-linked-list">
+        <small>{lang === 'ru' ? 'Привязанные кошельки' : 'Linked wallets'} · {linkedWallets.length}</small>
+        {#each linkedWallets as item (item.network + ':' + item.address)}
+          <span>{item.address.slice(0, 8)}…{item.address.slice(-8)}</span>
+        {/each}
+      </div>
+    {/if}
     </div>
   {:else}
     <button class="ton-wallet-button" type="button" onclick={connectWallet} disabled={busy || !authToken || !tonConnect}>
