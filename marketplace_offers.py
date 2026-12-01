@@ -124,12 +124,16 @@ def _verified_internal_gram_escrow_funding(
            WHERE treasury=? AND expiration_date>? AND deal_id<>?""",
         (expected_treasury, int(time.time()), str(deal_id)),
     ).fetchall()
+    fee_buffer_nano = int(os.getenv("HASSLE_TON_MULTISIG_PAYOUT_FEE_BUFFER_NANO", "100000000"))
+    if fee_buffer_nano <= 0 or fee_buffer_nano > 1_000_000_000:
+        raise ValueError("Configured multisig payout fee buffer is outside the safe range")
+    fee_buffer = Decimal(fee_buffer_nano) / Decimal(1_000_000_000)
     reserved = sum(
         (Decimal(int(row["amount_nano"])) / Decimal(1_000_000_000))
         for row in active_reservations
-    )
-    if backed - reserved < amount:
-        raise ValueError("Treasury has insufficient unreserved ledger-backed GRAM liquidity")
+    ) + fee_buffer * len(active_reservations)
+    if backed - reserved < amount + fee_buffer:
+        raise ValueError("Treasury has insufficient unreserved ledger-backed GRAM liquidity including fees")
     return {
         "buyer_telegram_id": buyer_id,
         "treasury": treasury,
