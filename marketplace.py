@@ -1599,6 +1599,26 @@ def _enforce_user_rate_limit(user_id: str, action: str, limit: int, window_secon
             pass
     _enforce_sqlite_user_rate_limit(user_id, action, limit, window_seconds)
 
+def _gram_balance_checkout_enabled_for_order(
+    currency: str, asset_source: str | None, asset_status: str | None,
+) -> bool:
+    """Return whether the internal GRAM rail is fully configured for this deliverable asset."""
+    return (
+        _verified_asset_actions_enabled()
+        and currency == "TON"
+        and asset_status == "verified"
+        and asset_source in {"ton_nft", "telegram_gift"}
+        and os.getenv("HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED", "0") == "1"
+        and os.getenv("HASSLE_TON_NETWORK", "mainnet").strip().lower() == "mainnet"
+        and os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") == "1"
+        and os.getenv("HASSLE_TON_PAYOUT_MODE", "") == "manual_multisig_2_of_3"
+        and bool(os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip())
+        and bool(os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip())
+        and bool(os.getenv("TONAPI_TOKEN", "").strip())
+        and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
+    )
+
+
 def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_status: str | None) -> bool:
     """Expose Buy Now only when both the settlement rail and delivery adapter are supported."""
     if not _verified_asset_actions_enabled() or asset_status != "verified":
@@ -1631,17 +1651,9 @@ def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_s
             and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
             and asset_source == "ton_nft"
         )
-        gram_balance_checkout = (
-            os.getenv("HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED", "0") == "1"
-            and os.getenv("HASSLE_TON_NETWORK", "mainnet").strip().lower() == "mainnet"
-            and os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") == "1"
-            and os.getenv("HASSLE_TON_PAYOUT_MODE", "") == "manual_multisig_2_of_3"
-            and bool(os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip())
-            and bool(os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip())
-            and bool(os.getenv("TONAPI_TOKEN", "").strip())
-            and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
+        return ton_native_checkout or _gram_balance_checkout_enabled_for_order(
+            currency, asset_source, asset_status,
         )
-        return ton_native_checkout or gram_balance_checkout
 
     return False
 
