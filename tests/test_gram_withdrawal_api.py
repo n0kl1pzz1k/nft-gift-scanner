@@ -63,6 +63,7 @@ class GramWithdrawalApiTests(unittest.TestCase):
     def _env(self):
         return {
             "HASSLE_TON_WITHDRAWAL_REQUESTS_ENABLED": "1",
+            "HASSLE_TON_WITHDRAWAL_EXECUTION_ENABLED": "0",
             "HASSLE_TON_TREASURY_ADDRESS": TREASURY,
             "HASSLE_TON_MULTISIG_EXPECTED_ADDRESS": TREASURY,
             "HASSLE_TON_NETWORK": "mainnet",
