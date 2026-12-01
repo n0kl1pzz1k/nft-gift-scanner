@@ -118,6 +118,38 @@ class MarketplaceAdminConsoleTests(unittest.TestCase):
         self.assertEqual(response.json()["threshold"], 2)
         self.assertEqual(response.json()["signer_count"], 3)
 
+    def test_treasury_status_does_not_require_mutable_account_data_hash(self):
+        treasury = "0:" + "aa" * 32
+        config = {
+            "address": treasury,
+            "code_hash": "a" * 64,
+            "data_hash": "c" * 64,
+            "threshold": 2,
+            "signers": [
+                "0:372b63c65f2a2d81af7d7a7d995c4fcd7bdc18e6efa50b4ee840ae9b45dc6d10",
+                "0:eacaac33e932a8b67ae31e712d5a7969660130363e48e789f96c03a6162bc147",
+                "0:8ede0858321e76adb84ee65790431bb800050acfc0ee5b6c1255e65137f3221c",
+            ],
+            "proposers": [],
+            "next_order_seqno": 9,
+        }
+        with patch.dict(os.environ, {
+            "HASSLE_TON_MULTISIG_EXPECTED_ADDRESS": treasury,
+            "HASSLE_TON_MULTISIG_CODE_HASH": "a" * 64,
+        }, clear=False), patch(
+            "ton_multisig.fetch_ton_multisig_config", return_value=config
+        ), patch(
+            "ton_multisig.is_two_of_three_multisig", return_value=True
+        ):
+            os.environ.pop("HASSLE_TON_MULTISIG_DATA_HASH", None)
+            response = self.client.get(
+                "/api/marketplace/admin/treasury",
+                headers=self.headers(self.admin_token),
+            )
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertTrue(response.json()["verified"])
+        self.assertEqual(response.json()["next_order_seqno"], 9)
+
     def test_treasury_orders_are_empty_when_contract_is_not_configured(self):
         with patch.dict(os.environ, {
             "HASSLE_TON_MULTISIG_EXPECTED_ADDRESS": "",
