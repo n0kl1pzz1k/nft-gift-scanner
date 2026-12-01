@@ -182,6 +182,7 @@ def test_outgoing_observer_requires_successful_non_aborted_exact_message():
         "hash": "chain-hash",
         "lt": "123456",
         "utime": 2000,
+        "in_msg": {"source": {"address": "0:" + "22" * 32}},
         "out_msgs": [{
             "destination": {"address": DESTINATION},
             "value": "990000000",
@@ -192,6 +193,7 @@ def test_outgoing_observer_requires_successful_non_aborted_exact_message():
     messages = _extract_outgoing_native_gram_messages(tx)
     assert len(messages) == 1
     assert messages[0]["recipient_address"] == DESTINATION
+    assert messages[0]["inbound_source_address"] == "0:" + "22" * 32
     assert messages[0]["amount_nano"] == 990000000
     assert messages[0]["memo"] == "HASSLE NFT payout gw_test"
     assert _extract_outgoing_native_gram_messages({**tx, "aborted": True}) == []
