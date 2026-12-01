@@ -91,6 +91,9 @@
     if (!authToken) return;
     try {
       await refreshLinkedWallets();
+      // Do not overwrite a wallet that TON Connect has already restored. The
+      // first linked address is only a fallback when no live wallet is active.
+      if (tonConnect?.wallet?.account.address) return;
       const first = linkedWallets[0];
       if (first?.address) {
         address = first.address;
@@ -335,10 +338,14 @@
         // The wallet submission already happened; never suggest that it failed or resend it.
       }
     } catch (error) {
-      message = error instanceof Error
-        ? error.message
-        : (lang === 'ru' ? 'Кошелёк отклонил создание ордера.' : 'The wallet rejected the order proposal.');
+      // A wallet/network error can be ambiguous after submission. Reconcile on-chain
+      // before allowing another proposal, otherwise one withdrawal could get two orders.
+      multisigProposalSubmitted = true;
+      message = lang === 'ru'
+        ? 'Ответ кошелька неясен. Проверяем блокчейн. Не отправляй ордер повторно.'
+        : 'Wallet response is uncertain. Checking the chain. Do not resubmit the order.';
       status = 'error';
+      try { await onMultisigProposalSent(); } catch { /* reconcile again from the admin queue */ }
     } finally {
       busy = false;
     }
@@ -378,10 +385,13 @@
         // The wallet submission already happened; never suggest that it failed or resend it.
       }
     } catch (error) {
-      message = error instanceof Error
-        ? error.message
-        : (lang === 'ru' ? 'Кошелёк отклонил подпись ордера.' : 'The wallet rejected the order approval.');
+      // An ambiguous approval must be checked on-chain before any retry.
+      multisigApprovalSubmitted = true;
+      message = lang === 'ru'
+        ? 'Ответ кошелька неясен. Проверяем подпись в блокчейне. Не отправляй повторно.'
+        : 'Wallet response is uncertain. Checking the on-chain approval. Do not resubmit.';
       status = 'error';
+      try { await onMultisigApprovalSent(approvalRequest.orderSeqno); } catch { /* reconcile again from the admin queue */ }
     } finally {
       busy = false;
     }
@@ -507,7 +517,7 @@
       {lang === 'ru' ? 'Подключить кошелёк подписанта' : 'Connect signer wallet'}
     </button>
   {:else if multisigProposalRequest && multisigProposalSubmitted}
-    <p class="ton-wallet-message">{lang === 'ru' ? 'Ордер отправлен на создание. Не отправляй повторно.' : 'Order proposal submitted. Do not submit again.'}</p>
+    <p class="ton-wallet-message">{lang === 'ru' ? 'Отправка проверяется по блокчейну. Не отправляй ордер повторно.' : 'Order submission is being reconciled on-chain. Do not resubmit.'}</p>
   {/if}
   {#if multisigApprovalRequest && !multisigApprovalSubmitted && status === 'verified' && address === multisigApprovalRequest.signerWallet && tonConnect?.wallet}
     <button class="ton-wallet-button inventory-import-button" type="button" onclick={sendMultisigApproval} disabled={busy}>
@@ -519,7 +529,7 @@
       {lang === 'ru' ? 'Подключить кошелёк подписанта' : 'Connect signer wallet'}
     </button>
   {:else if multisigApprovalRequest && multisigApprovalSubmitted}
-    <p class="ton-wallet-message">{lang === 'ru' ? 'Подпись отправлена. Не отправляй её повторно.' : 'Approval submitted. Do not send it again.'}</p>
+    <p class="ton-wallet-message">{lang === 'ru' ? 'Подпись проверяется по блокчейну. Не отправляй её повторно.' : 'Approval is being reconciled on-chain. Do not resubmit it.'}</p>
   {/if}
   {#if deliveryRequest && status === 'verified' && address === deliveryRequest.sellerWallet}
     {#if tonConnect?.wallet}

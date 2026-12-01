@@ -615,11 +615,14 @@ def create_marketplace_admin_router(verify_admin):
         values: list[object] = [] if status == "all" else [status]
         with marketplace._db() as conn:
             rows = conn.execute(
-                """SELECT id,user_id,network,destination_address,amount_nano,fee_nano,
-                          payout_nano,status,created_at,updated_at,submitted_at,
-                          confirmed_at,chain_tx_hash,chain_lt,failure_code
-                   FROM gram_withdrawals""" + where +
-                " ORDER BY created_at DESC LIMIT ?",
+                """SELECT w.id,w.user_id,w.network,w.destination_address,w.amount_nano,w.fee_nano,
+                          w.payout_nano,w.status,w.created_at,w.updated_at,w.submitted_at,
+                          w.confirmed_at,w.chain_tx_hash,w.chain_lt,w.failure_code,
+                          m.order_seqno,m.order_address,m.first_signer_address,
+                          m.second_signer_address,m.status AS multisig_status
+                   FROM gram_withdrawals w
+                   LEFT JOIN gram_withdrawal_multisig m ON m.withdrawal_id=w.id""" + where.replace("status=?", "w.status=?") +
+                " ORDER BY w.created_at DESC LIMIT ?",
                 (*values, limit),
             ).fetchall()
         return {"items": [dict(row) for row in rows]}
