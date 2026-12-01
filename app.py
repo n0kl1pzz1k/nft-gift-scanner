@@ -36,7 +36,7 @@ from gram_deposits import (
     GramDepositError, build_ton_connect_comment_payload, confirm_gram_deposit,
     create_gram_deposit_intent, expire_gram_deposit_intents,
     extract_incoming_transaction, initialize_gram_deposit_schema,
-    list_pending_gram_deposits, _canonical_address,
+    list_pending_gram_deposits, _canonical_address, _provider_address,
 )
 from gram_withdrawals import (
     GramWithdrawalError, create_gram_withdrawal, initialize_gram_withdrawal_schema,
@@ -862,7 +862,7 @@ async def prepare_my_gram_withdrawal_proposal(
     from ton_multisig_transactions import build_native_gram_transfer_actions_boc, build_new_order_payload
     memo = "HASSLE NFT payout " + str(withdrawal_id)
     now = int(time.time())
-    expiration = int(intent["expiration_date"]) if intent else now + 3600
+    expiration = int(intent["expiration_date"]) if intent else now + 900
     if expiration <= now + 60:
         raise HTTPException(status_code=409, detail="Prepared multisig proposal has expired; cancel and recreate the withdrawal")
     try:
@@ -2004,7 +2004,7 @@ def _extract_outgoing_native_gram_messages(transaction: dict) -> list[dict]:
             continue
         destination = message.get("destination") or message.get("dest")
         try:
-            recipient = _canonical_address(str(destination or ""))
+            recipient = _canonical_address(_provider_address(destination))
             amount_nano = int(str(message.get("value")))
         except Exception:
             continue
