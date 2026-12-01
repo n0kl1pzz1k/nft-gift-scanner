@@ -101,6 +101,28 @@ class SharedMarketplaceTests(unittest.TestCase):
         self.assertEqual(traits["backdrop"]["colors"]["center"], "#112233")
         self.assertEqual(traits["serial_number"], "93222")
 
+    def test_checkout_gate_blocks_asset_sources_without_a_delivery_adapter(self):
+        with patch.dict(os.environ, {
+            "HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED": "1",
+            "HASSLE_TON_NETWORK": "mainnet",
+            "HASSLE_TON_CUSTODY_ACKNOWLEDGED": "1",
+            "HASSLE_TON_PAYOUT_MODE": "manual_multisig_2_of_3",
+            "HASSLE_TON_TREASURY_ADDRESS": "0:" + "e" * 64,
+            "HASSLE_TON_MULTISIG_EXPECTED_ADDRESS": "0:" + "e" * 64,
+            "TONAPI_TOKEN": "test-token",
+            "PAYMENT_SUPPORT_CONTACT": "@hassle_support",
+            "HASSLE_STARS_CHECKOUT_ENABLED": "1",
+            "HASSLE_STARS_CUSTODY_ACKNOWLEDGED": "1",
+            "HASSLE_STARS_PAYOUT_MODE": "internal_xtr_credit",
+            "BOT_TOKEN": "test-bot-token",
+        }):
+            self.assertTrue(marketplace._checkout_enabled_for_order("TON", "ton_nft", "verified"))
+            self.assertTrue(marketplace._checkout_enabled_for_order("TON", "telegram_gift", "verified"))
+            self.assertTrue(marketplace._checkout_enabled_for_order("XTR", "telegram_gift", "verified"))
+            self.assertFalse(marketplace._checkout_enabled_for_order("TON", "telegram_username", "verified"))
+            self.assertFalse(marketplace._checkout_enabled_for_order("XTR", "anonymous_number", "verified"))
+            self.assertFalse(marketplace._checkout_enabled_for_order("TON", "ton_nft", "revoked"))
+
     def test_gram_balance_checkout_debits_once_and_rejects_insufficient_balance(self):
         seller_headers = {"X-Telegram-Init-Data": "user-a"}
         buyer_headers = {"X-Telegram-Init-Data": "user-b"}
@@ -176,6 +198,12 @@ class SharedMarketplaceTests(unittest.TestCase):
                 )
                 self.assertEqual(bought.status_code, 201, bought.text)
                 deals.append(bought.json()["deal_id"])
+
+            deal_rows = self.client.get("/api/marketplace/deals", headers=buyer_headers)
+            self.assertEqual(deal_rows.status_code, 200, deal_rows.text)
+            checkout_row = next(row for row in deal_rows.json()["items"] if row["id"] == deals[0])
+            self.assertTrue(checkout_row["payments_enabled"])
+            self.assertTrue(checkout_row["gram_balance_checkout_enabled"])
 
             config = {
                 "address": treasury, "threshold": 2,
