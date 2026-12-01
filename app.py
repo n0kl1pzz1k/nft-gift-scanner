@@ -2000,7 +2000,11 @@ async def _run_marketplace_expiry_sweeper():
 
 def _extract_outgoing_native_gram_messages(transaction: dict) -> list[dict]:
     """Extract only successful, decoded native-coin outgoing messages."""
-    if not isinstance(transaction, dict) or transaction.get("success") is not True or transaction.get("aborted") is True:
+    if (
+        not isinstance(transaction, dict)
+        or transaction.get("success") is not True
+        or transaction.get("aborted") is not False
+    ):
         return []
     tx_hash = str(transaction.get("hash") or transaction.get("transaction_hash") or "").strip()
     tx_lt = str(transaction.get("lt") or transaction.get("logical_time") or "").strip()
