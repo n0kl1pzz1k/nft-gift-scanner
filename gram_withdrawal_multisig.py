@@ -211,3 +211,37 @@ def list_active_withdrawal_multisig(conn: Any, limit: int = 100) -> list[dict[st
         (bounded,),
     ).fetchall()
     return [dict(row) for row in rows]
+
+def set_withdrawal_multisig_status(
+    conn: Any, *, withdrawal_id: str, status: str, now: int | None = None,
+) -> dict[str, Any]:
+    allowed = {"executed", "expired"}
+    if status not in allowed:
+        raise ValueError("Unsupported multisig withdrawal status")
+    timestamp = int(time.time()) if now is None else int(now)
+    begin_write(conn, f"gram-withdrawal-multisig:{withdrawal_id}")
+    try:
+        row = conn.execute(
+            "SELECT * FROM gram_withdrawal_multisig WHERE withdrawal_id=?",
+            (str(withdrawal_id),),
+        ).fetchone()
+        if row is None:
+            raise PaymentStateError("Multisig withdrawal record not found")
+        data = dict(row)
+        if data["status"] == status:
+            conn.rollback()
+            return data
+        if status == "executed" and data["status"] != "approval_submitted":
+            raise PaymentStateError("Withdrawal is not awaiting chain execution")
+        if status == "expired" and data["status"] not in {"order_verified", "approval_prepared", "approval_submitted"}:
+            raise PaymentStateError("Withdrawal has no verified multisig order to expire")
+        conn.execute(
+            "UPDATE gram_withdrawal_multisig SET status=?,updated_at=? WHERE withdrawal_id=?",
+            (status, timestamp, str(withdrawal_id)),
+        )
+        result = get_withdrawal_multisig(conn, withdrawal_id)
+        conn.commit()
+        return result or {}
+    except BaseException:
+        conn.rollback()
+        raise
