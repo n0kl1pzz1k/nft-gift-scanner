@@ -1643,6 +1643,10 @@ def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_s
         return False
 
     if currency == "XTR":
+        # Stars settlement currently has a supported delivery path only for
+        # Telegram Business gifts. TON NFTs require a TON wallet transfer.
+        if asset_source != "telegram_gift" and not test_unverified:
+            return False
         return (
             os.getenv("HASSLE_STARS_CHECKOUT_ENABLED", "0") == "1"
             and os.getenv("HASSLE_STARS_CUSTODY_ACKNOWLEDGED", "0") == "1"
