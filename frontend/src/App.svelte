@@ -16,7 +16,7 @@
     createdAt: number; updatedAt: number; owner: string; isMine: boolean; note?: string; seller_profile_id?: string | null; asset_traits_json?: string; buy_now_enabled?: boolean; events?: {type:string;createdAt:number}[];
   };
   type MarketplaceOffer = { id:string; order_id:string; sender_name:string; amount:string; currency:'TON'|'XTR'; note:string; status:'pending'|'accepted'|'declined'|'withdrawn'; created_at:number; is_mine:boolean; order_title:string; order_owner_id:string; order_owner_name:string; order_status:string; order_kind:'listing'|'buy-order' };
-  type MarketplaceDeal = { id:string; order_id:string; offer_id:string; is_seller:boolean; order_title:string; agreed_amount:string; currency:'TON'|'XTR'; status:'payment_not_enabled'|'awaiting_payment'|'payment_pending'|'paid'|'delivery_pending'|'completed'|'disputed'|'cancelled'|'expired'; order_status:string; created_at:number; reservation_active:boolean; payments_enabled:boolean; delivery_completed:boolean; asset_source?:string|null };
+  type MarketplaceDeal = { id:string; order_id:string; offer_id:string; is_seller:boolean; order_title:string; agreed_amount:string; currency:'TON'|'XTR'; status:'payment_not_enabled'|'awaiting_payment'|'payment_pending'|'paid'|'delivery_pending'|'completed'|'disputed'|'cancelled'|'expired'; order_status:string; created_at:number; reservation_active:boolean; payments_enabled:boolean; gram_balance_checkout_enabled?:boolean; delivery_completed:boolean; asset_source?:string|null };
   
   type DealTimelineEvent = {id:string;actor_user_id:string;type:string;data:Record<string,unknown>;created_at:number};
   type MultisigProposalRequest = {
@@ -159,6 +159,7 @@
   let offerActionBusy = $state('');
   let buyNowBusy = $state('');
   let starsCheckoutBusy = $state('');
+  let gramBalanceCheckoutBusy = $state('');
   let tonDeliveryRequest = $state<{dealId:string;sellerWallet:string;transaction:{validUntil:number;network:string;messages:Array<{address:string;amount:string;payload?:string}>}}|null>(null);
   let tonPaymentRequest = $state<{ dealId:string; buyerWallet:string; transaction:{ validUntil:number; network:string; messages:Array<{ address:string; amount:string; payload?:string }> } } | null>(null);
   let tonDeliveryBusy = $state('');
@@ -1275,6 +1276,31 @@
     }
   }
 
+  async function startGramBalanceCheckout(dealId: string) {
+    if (!dealId || gramBalanceCheckoutBusy) return;
+    gramBalanceCheckoutBusy = dealId;
+    try {
+      const data = await request('/api/marketplace/deals/' + encodeURIComponent(dealId) + '/gram-balance-checkout', undefined, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idempotency_key: 'gram-balance:' + dealId }),
+      });
+      if (data.status !== 'paid') throw new Error(lang === 'ru' ? 'Оплата ещё не подтверждена.' : 'Payment has not been confirmed.');
+      notice = lang === 'ru'
+        ? 'Оплата списана с внутреннего GRAM-баланса и помещена в эскроу. Теперь продавец может передать актив.'
+        : 'Payment was debited from your internal GRAM balance and placed in escrow. The seller can now deliver the asset.';
+      await loadOffersAndDeals();
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      notice = /insufficient available gram balance/i.test(message)
+        ? (lang === 'ru' ? 'Недостаточно GRAM на внутреннем балансе. Сначала пополни его в профиле.' : 'Insufficient GRAM balance. Deposit GRAM from your profile first.')
+        : message;
+      await loadOffersAndDeals();
+    } finally {
+      gramBalanceCheckoutBusy = '';
+    }
+  }
+
   async function startTonCheckout(dealId: string) {
     if (!dealId || tonDeliveryBusy) return;
     tonDeliveryBusy = dealId;
@@ -2290,7 +2316,8 @@
                   {#if deal.status==='paid' || deal.status==='delivery_pending'}<button type="button" onclick={()=>openDealDispute(deal.id)} disabled={disputeBusy===deal.id}>{lang==='ru'?'Спор':'Dispute'}</button>{/if}
                   {#if (deal.status==='paid' || deal.status==='delivery_pending') && deal.is_seller && deal.asset_source==='telegram_gift'}<button type="button" onclick={()=>transferTelegramBusinessGift(deal.id)} disabled={businessGiftDeliveryBusy===deal.id}>{lang==='ru'?'Передать подарок':'Transfer gift'}</button>{/if}
                   {#if deal.status==='paid' && deal.is_seller && deal.asset_source==='ton_nft'}<button type="button" onclick={()=>prepareTonNftDelivery(deal.id)} disabled={tonDeliveryBusy===deal.id}>{lang==='ru'?'Подготовить передачу':'Prepare transfer'}</button>{:else if deal.status==='delivery_pending' && !deal.is_seller && deal.asset_source==='ton_nft'}<button type="button" onclick={()=>verifyTonNftDelivery(deal.id)} disabled={tonDeliveryBusy===deal.id}>{lang==='ru'?'Проверить блокчейн':'Verify on-chain status'}</button>{/if}
-                  {#if deal.status==='payment_not_enabled' && !deal.is_seller && deal.payments_enabled && deal.currency==='TON'}<button type="button" onclick={()=>startTonCheckout(deal.id)} disabled={tonDeliveryBusy===deal.id}>{lang==='ru'?'Оплатить GRAM':'Pay GRAM'}</button>{/if}
+                  {#if deal.status==='payment_not_enabled' && !deal.is_seller && deal.gram_balance_checkout_enabled}<button type="button" onclick={()=>startGramBalanceCheckout(deal.id)} disabled={gramBalanceCheckoutBusy===deal.id}>{gramBalanceCheckoutBusy===deal.id?(lang==='ru'?'Списываем…':'Paying…'):(lang==='ru'?'Оплатить с баланса GRAM':'Pay from GRAM balance')}</button>{/if}
+                  {#if deal.status==='payment_not_enabled' && !deal.is_seller && deal.payments_enabled && deal.currency==='TON' && !deal.gram_balance_checkout_enabled}<button type="button" onclick={()=>startTonCheckout(deal.id)} disabled={tonDeliveryBusy===deal.id}>{lang==='ru'?'Оплатить GRAM кошельком':'Pay with GRAM wallet'}</button>{/if}
                   {#if deal.status==='payment_not_enabled' && !deal.is_seller && deal.payments_enabled && deal.currency==='XTR'}<button type="button" onclick={()=>startStarsCheckout(deal.id)} disabled={starsCheckoutBusy===deal.id}>{lang==='ru'?'Оплатить Stars':'Pay Stars'}</button>{/if}
                   {#if deal.status==='awaiting_payment' && !deal.is_seller && deal.payments_enabled && deal.currency==='TON'}<button type="button" onclick={()=>startTonCheckout(deal.id)} disabled={tonDeliveryBusy===deal.id}>{lang==='ru'?'Продолжить оплату':'Continue payment'}</button>{/if}
                   {#if deal.status==='awaiting_payment' && !deal.is_seller && deal.payments_enabled && deal.currency==='XTR'}<button type="button" onclick={()=>startStarsCheckout(deal.id)} disabled={starsCheckoutBusy===deal.id}>{lang==='ru'?'Создать счёт':'Create invoice'}</button>{/if}
