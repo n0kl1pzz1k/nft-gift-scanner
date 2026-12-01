@@ -464,7 +464,7 @@ class SharedMarketplaceTests(unittest.TestCase):
             fee_entries = conn.execute(
                 """SELECT le.direction,le.amount FROM marketplace_ledger_entries le
                    JOIN marketplace_ledger_transactions lt ON lt.id=le.transaction_id
-                   WHERE lt.reference_type='withdrawal_fee' AND lt.reference_id=?
+                   WHERE lt.reference_type='fee' AND lt.reference_id=?
                      AND le.account_type='network_fee_expense' AND le.currency='TON'""",
                 (deals[0],),
             ).fetchall()
