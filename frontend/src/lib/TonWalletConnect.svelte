@@ -200,10 +200,12 @@
       if (!response.ok) throw new Error(result.detail || copy.disconnectFailed);
       // The server-side revocation is authoritative. Clear all gated UI even if
       // the wallet SDK cannot close its modal or clear its local connection.
+      const revokedAddress = address;
+      const revokedNetwork = network;
       address = '';
       network = '';
       status = 'idle';
-      linkedWallets = linkedWallets.filter((item) => !(item.address === address && item.network === network));
+      linkedWallets = linkedWallets.filter((item) => !(item.address === revokedAddress && item.network === revokedNetwork));
       onLinkedWalletsChange(linkedWallets);
       onVerified('');
       message = '';
@@ -538,6 +540,9 @@
 </div>
 
 <style>
+  .ton-wallet-linked-list { display: flex; flex-wrap: wrap; gap: 6px 10px; padding: 2px 4px 4px; color: rgba(220,225,232,.68); }
+  .ton-wallet-linked-list small { flex-basis: 100%; font-size: 11px; }
+  .ton-wallet-linked-list span { font-size: 11px; font-variant-numeric: tabular-nums; }
   .ton-wallet-connect { display: grid; gap: 8px; width: 100%; }
   .ton-wallet-button {
     display: flex; align-items: center; justify-content: center; gap: 10px;
