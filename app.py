@@ -1100,6 +1100,19 @@ async def cancel_my_gram_withdrawal(
             withdrawal = get_gram_withdrawal(connection, withdrawal_id, str(user["id"]))
             if withdrawal["status"] != "queued":
                 raise HTTPException(status_code=409, detail="Only queued GRAM withdrawals can be cancelled")
+            multisig_intent = get_withdrawal_multisig(connection, withdrawal_id)
+            if multisig_intent is not None:
+                if (
+                    multisig_intent["status"] != "proposal_prepared"
+                    or int(multisig_intent["expiration_date"]) > int(time.time())
+                ):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="A multisig proposal exists or may still be submitted; wait until its expiry before cancelling",
+                    )
+                set_withdrawal_multisig_status(
+                    connection, withdrawal_id=withdrawal_id, status="expired"
+                )
             result = transition_gram_withdrawal(
                 connection, withdrawal_id=withdrawal_id, new_status="cancelled",
                 event_key=f"{withdrawal_id}:user-cancel:{user['id']}",
