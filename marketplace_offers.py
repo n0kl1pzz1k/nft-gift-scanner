@@ -2490,22 +2490,54 @@ def create_marketplace_offers_router(
                    ORDER BY created_at DESC LIMIT 1""",
                 (deal_id,),
             ).fetchone()
-            if seller_wallet is None or len(payable) != 1 or credit_event is None or intent is None:
+            funding_events = conn.execute(
+                """SELECT event_data,created_at FROM marketplace_escrow_events
+                   WHERE deal_id=? AND event_type='escrow_funded'
+                   ORDER BY created_at DESC LIMIT 2""",
+                (deal_id,),
+            ).fetchall()
+            if seller_wallet is None or len(payable) != 1 or credit_event is None or len(funding_events) != 1:
                 conn.rollback()
-                raise HTTPException(status_code=409, detail="A confirmed payment, single seller payable, credit event and active verified seller wallet are required")
-            metadata = json.loads(intent["metadata_json"] or "{}")
-            try:
-                paid_treasury = normalise_ton_address(str(metadata.get("treasury") or ""))
-                configured_treasury = normalise_ton_address(expected_treasury)
-                seller_raw = normalise_ton_address(str(seller_wallet["address"]))
-                payable_amount = Decimal(str(payable[0]["amount"]))
-                paid_amount = Decimal(str(intent["amount"]))
-            except Exception as exc:
+                raise HTTPException(status_code=409, detail="A single verified seller payable, escrow funding event, seller-credit event and active seller wallet are required")
+            payable_amount = Decimal(str(payable[0]["amount"]))
+            funding_data = json.loads(funding_events[0]["event_data"] or "{}")
+            if not payable_amount.is_finite() or payable_amount <= 0:
                 conn.rollback()
-                raise HTTPException(status_code=409, detail="Payment treasury, seller wallet or ledger amount is invalid") from exc
-            if paid_treasury != configured_treasury or payable_amount <= 0 or payable_amount != paid_amount:
+                raise HTTPException(status_code=409, detail="Seller payable amount is invalid")
+            if funding_data.get("provider") == "ton":
+                if intent is None or funding_data.get("payment_intent_id") != str(intent["id"]):
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="A matching confirmed TON payment is required before seller payout")
+                metadata = json.loads(intent["metadata_json"] or "{}")
+                try:
+                    paid_treasury = normalise_ton_address(str(metadata.get("treasury") or ""))
+                    configured_treasury = normalise_ton_address(expected_treasury)
+                    seller_raw = normalise_ton_address(str(seller_wallet["address"]))
+                    paid_amount = Decimal(str(intent["amount"]))
+                except Exception as exc:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Payment treasury, seller wallet or ledger amount is invalid") from exc
+                if paid_treasury != configured_treasury or payable_amount != paid_amount:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Seller payable does not match the confirmed TON payment to this treasury")
+            elif funding_data.get("provider") == "internal_gram_balance":
+                if intent is not None:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Internal GRAM escrow must not also have a confirmed external TON payment")
+                try:
+                    funding = _verified_internal_gram_escrow_funding(
+                        conn, deal_id=deal_id, expected_treasury=expected_treasury,
+                    )
+                    seller_raw = normalise_ton_address(str(seller_wallet["address"]))
+                except Exception as exc:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Internal GRAM escrow or treasury backing could not be verified") from exc
+                if funding["amount"] != payable_amount:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Seller payable does not match the internally funded GRAM escrow")
+            else:
                 conn.rollback()
-                raise HTTPException(status_code=409, detail="Seller payable does not match the confirmed GRAM payment to this treasury")
+                raise HTTPException(status_code=409, detail="Unsupported escrow funding source; seller payout is blocked")
             if conn.execute(
                 "SELECT 1 FROM marketplace_ledger_transactions WHERE reference_type='withdrawal' AND reference_id=? LIMIT 1",
                 (deal_id,),
