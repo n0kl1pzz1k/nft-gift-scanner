@@ -358,7 +358,7 @@ class SharedMarketplaceTests(unittest.TestCase):
                 return FakeInternalPayoutResponse()
 
         payout_flags = {
-            "ADMIN_TELEGRAM_IDS": "202",
+            "ADMIN_TELEGRAM_IDS": "202,303",
             "TONAPI_TOKEN": "test-token",
             "HASSLE_TON_CUSTODY_ACKNOWLEDGED": "1",
             "HASSLE_TON_PAYOUT_MODE": "manual_multisig_2_of_3",
