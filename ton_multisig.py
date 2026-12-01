@@ -550,12 +550,25 @@ async def fetch_ton_multisig_orders(
     *,
     limit: int = 20,
     client: httpx.AsyncClient | None = None,
+    order_seqnos: list[int] | None = None,
 ) -> list[dict[str, Any]]:
-    """Read recent child Order contracts; this function never submits transactions."""
+    """Read recent or explicitly selected child Order contracts; never submits transactions."""
     if isinstance(next_order_seqno, bool) or not isinstance(next_order_seqno, int) or next_order_seqno < 0:
         raise ValueError("Invalid multisig order sequence number")
     if isinstance(limit, bool) or not isinstance(limit, int) or not 1 <= limit <= 50:
         raise ValueError("Order listing limit must be between 1 and 50")
+    if order_seqnos is None:
+        seqnos = list(range(max(0, next_order_seqno - limit), next_order_seqno))
+    else:
+        if not isinstance(order_seqnos, list) or not 1 <= len(order_seqnos) <= 50:
+            raise ValueError("Explicit order sequence list must contain 1..50 values")
+        if any(
+            isinstance(value, bool) or not isinstance(value, int)
+            or value < 0 or value >= next_order_seqno
+            for value in order_seqnos
+        ):
+            raise ValueError("Explicit order sequence list contains an invalid value")
+        seqnos = list(dict.fromkeys(order_seqnos))
     token = os.getenv("TONAPI_TOKEN", "").strip()
     headers = {"Accept": "application/json"}
     if token:
@@ -568,8 +581,7 @@ async def fetch_ton_multisig_orders(
     )
     try:
         orders: list[dict[str, Any]] = []
-        first = max(0, next_order_seqno - limit)
-        for seqno in range(first, next_order_seqno):
+        for seqno in seqnos:
             try:
                 address_payload = await _run_get_method(
                     session,
