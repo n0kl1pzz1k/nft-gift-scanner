@@ -857,6 +857,11 @@ async def prepare_my_gram_withdrawal_proposal(
         intent = get_withdrawal_multisig(connection, withdrawal_id)
     if withdrawal["status"] != "queued":
         raise HTTPException(status_code=409, detail="Withdrawal is not awaiting its first multisig proposal")
+    if intent is not None:
+        raise HTTPException(
+            status_code=409,
+            detail="A proposal was already prepared for this withdrawal. Verify its on-chain status; do not prepare or send another one.",
+        )
     treasury, config = await _verified_hassle_withdrawal_multisig()
     signer_index = _verified_withdrawal_signer_index(str(user["id"]), wallet_address, config)
     from ton_multisig_transactions import build_native_gram_transfer_actions_boc, build_new_order_payload
@@ -980,8 +985,11 @@ async def prepare_my_gram_withdrawal_approval(
     with marketplace._db() as connection:
         withdrawal = get_gram_withdrawal(connection, withdrawal_id, str(user["id"]))
         intent = get_withdrawal_multisig(connection, withdrawal_id)
-    if withdrawal["status"] != "awaiting_multisig" or intent is None or not intent.get("order_seqno"):
-        raise HTTPException(status_code=409, detail="Withdrawal does not have a verified multisig order awaiting approval")
+    if (
+        withdrawal["status"] != "awaiting_multisig" or intent is None
+        or not intent.get("order_seqno") or intent.get("status") != "order_verified"
+    ):
+        raise HTTPException(status_code=409, detail="Withdrawal does not have an unapproved verified multisig order")
     treasury, config = await _verified_hassle_withdrawal_multisig()
     signer_index = _verified_withdrawal_signer_index(str(user["id"]), wallet_address, config)
     if signer_index == int(intent["first_signer_index"]):
