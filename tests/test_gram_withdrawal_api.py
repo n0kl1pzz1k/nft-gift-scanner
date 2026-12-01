@@ -107,9 +107,11 @@ class GramWithdrawalApiTests(unittest.TestCase):
             self.assertEqual(conn.execute("SELECT COUNT(*) FROM gram_withdrawals").fetchone()[0], 0)
 
     def test_verified_treasury_does_not_reserve_funds_before_execution_is_operational(self):
-        with patch.dict(os.environ, self._env(), clear=False), \\
-             patch("ton_multisig.fetch_ton_multisig_config", new=AsyncMock(return_value={"address": TREASURY})), \\
-             patch("ton_multisig.is_two_of_three_multisig", return_value=True):
+        with (
+            patch.dict(os.environ, self._env(), clear=False),
+            patch("ton_multisig.fetch_ton_multisig_config", new=AsyncMock(return_value={"address": TREASURY})),
+            patch("ton_multisig.is_two_of_three_multisig", return_value=True),
+        ):
             response = self.client.post(
                 "/api/payments/gram/withdrawals",
                 headers={"X-Telegram-Init-Data": self.owner_session},
