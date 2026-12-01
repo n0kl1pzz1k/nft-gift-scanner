@@ -216,6 +216,9 @@
   let treasuryPayoutDealId = $state('');
   let treasuryPayoutBusy = $state(false);
   let treasuryPreparedPayout = $state<Record<string,any> | null>(null);
+  let treasuryWithdrawalProposalId = $state('');
+  let treasuryWithdrawalApprovalId = $state('');
+  let treasuryWithdrawalActionBusy = $state('');
   let treasuryApprovalRequest = $state<MultisigApprovalRequest | null>(null);
   let treasuryProposalRequest = $state<MultisigProposalRequest | null>(null);
   let treasuryApprovalBusy = $state<number | null>(null);
@@ -1656,6 +1659,112 @@
     }
   }
 
+  async function prepareGramWithdrawalProposal(withdrawal: Record<string,unknown>) {
+    if (!isAdmin || !adminPermissions.includes('treasury_read') || !walletConnected || !walletAddress || treasuryWithdrawalActionBusy) {
+      notice = lang === 'ru' ? 'Подключи TON-Proof кошелёк первого подписанта.' : 'Connect a TON-Proof verified first signer wallet.';
+      return;
+    }
+    const id = String(withdrawal.id || '');
+    if (!id || withdrawal.status !== 'queued') return;
+    treasuryWithdrawalActionBusy = id;
+    treasuryProposalRequest = null;
+    try {
+      const result = await request('/api/payments/gram/withdrawals/' + encodeURIComponent(id) + '/multisig/proposal/prepare', undefined, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ wallet_address: walletAddress }),
+      });
+      treasuryWithdrawalProposalId = id;
+      treasuryProposalRequest = {
+        signerWallet: walletAddress,
+        transaction: result.transaction,
+        review: {
+          payload_sha256: String(result.review?.payload_sha256 || ''),
+          action_count: 1,
+          actions: [{kind:'send_message',recipient:String(result.review?.recipient || ''),amount_nano:String(result.review?.amount_nano || ''),comment:String(result.review?.memo || '')}],
+          approval_safe: false,
+          requires_independent_signer_review: true,
+        },
+      } as MultisigProposalRequest;
+      notice = lang === 'ru'
+        ? 'Проверь адрес и сумму. Кошелёк создаст только ордер, не отправит выплату.'
+        : 'Review the destination and amount. The wallet creates only the order, not the payout.';
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    } finally {
+      treasuryWithdrawalActionBusy = '';
+    }
+  }
+
+  async function verifyGramWithdrawalProposal(id: string) {
+    if (!isAdmin || !adminPermissions.includes('treasury_read') || !id) return;
+    try {
+      await request('/api/payments/gram/withdrawals/' + encodeURIComponent(id) + '/multisig/proposal/confirm', undefined, {method:'POST'});
+      treasuryWithdrawalProposalId = '';
+      notice = lang === 'ru'
+        ? 'Ордер подтверждён в блокчейне. Теперь подключи другой кошелёк-подписант для второй подписи.'
+        : 'The order is verified on-chain. Connect a different signer wallet for the second approval.';
+      await loadAdminOverview();
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    }
+  }
+
+  async function prepareGramWithdrawalApproval(withdrawal: Record<string,unknown>) {
+    if (!isAdmin || !adminPermissions.includes('treasury_read') || !walletConnected || !walletAddress || treasuryWithdrawalActionBusy) {
+      notice = lang === 'ru' ? 'Подключи второй TON-Proof кошелёк-подписант.' : 'Connect a different TON-Proof verified signer wallet.';
+      return;
+    }
+    const id = String(withdrawal.id || '');
+    if (!id || withdrawal.status !== 'awaiting_multisig') return;
+    treasuryWithdrawalActionBusy = id;
+    treasuryApprovalRequest = null;
+    try {
+      const result = await request('/api/payments/gram/withdrawals/' + encodeURIComponent(id) + '/multisig/approval/prepare', undefined, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ wallet_address: walletAddress }),
+      });
+      treasuryWithdrawalApprovalId = id;
+      treasuryApprovalRequest = {
+        orderSeqno: Number(result.order_seqno),
+        signerWallet: String(result.signer_wallet || walletAddress),
+        transaction: result.transaction,
+        review: {
+          signer_index: Number(result.review?.signer_index || 0),
+          threshold: 2,
+          approvals_num: Number(result.review?.approvals_num || 0),
+          memo: String(result.review?.memo || ''),
+          recipient: String(result.review?.recipient || ''),
+          amount_nano: String(result.review?.amount_nano || ''),
+          payload_sha256: String(result.review?.payload_sha256 || ''),
+          requires_explicit_wallet_confirmation: true,
+        },
+      };
+      notice = lang === 'ru'
+        ? 'Проверь ордер и подготовь вторую подпись в другом кошельке.'
+        : 'Review the order and prepare the second signature from a different wallet.';
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    } finally {
+      treasuryWithdrawalActionBusy = '';
+    }
+  }
+
+  async function verifyGramWithdrawalApproval(id: string) {
+    if (!isAdmin || !adminPermissions.includes('treasury_read') || !id) return;
+    try {
+      await request('/api/payments/gram/withdrawals/' + encodeURIComponent(id) + '/multisig/approval/confirm', undefined, {method:'POST'});
+      treasuryWithdrawalApprovalId = '';
+      notice = lang === 'ru'
+        ? 'Вторая подпись подтверждена в блокчейне. Ждём фактический перевод и сверку.'
+        : 'Second approval is verified on-chain. Waiting for the actual transfer and reconciliation.';
+      await loadAdminOverview();
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    }
+  }
+
   async function prepareTreasuryOrderApproval(order: Record<string,unknown>) {
     if (!isAdmin || !adminPermissions.includes('treasury_read') || !walletConnected || !walletAddress || treasuryApprovalBusy !== null) {
       notice = lang === 'ru' ? 'Подключи проверенный кошелёк одного из трёх подписантов.' : 'Connect a verified wallet belonging to one of the three signers.';
@@ -1692,6 +1801,10 @@
 
   async function onTreasuryProposalSent() {
     treasuryProposalRequest = null;
+    if (treasuryWithdrawalProposalId) {
+      await verifyGramWithdrawalProposal(treasuryWithdrawalProposalId);
+      return;
+    }
     notice = lang === 'ru'
       ? 'Запрос на создание ордера отправлен. Обнови список после подтверждения сети.'
       : 'Order proposal submitted. Refresh the list after network confirmation.';
@@ -1700,6 +1813,10 @@
 
   async function onTreasuryApprovalSent(orderSeqno: number) {
     treasuryApprovalRequest = null;
+    if (treasuryWithdrawalApprovalId) {
+      await verifyGramWithdrawalApproval(treasuryWithdrawalApprovalId);
+      return;
+    }
     notice = lang === 'ru'
       ? 'Подпись отправлена. После подтверждения в сети обнови список ордеров.'
       : 'Approval submitted. Refresh the order list after the network confirms it.';
@@ -2465,6 +2582,21 @@
                 <small>{String(withdrawal.id)} · {new Date(Number(withdrawal.created_at) * 1000).toLocaleString()}</small>
                 {#if withdrawal.chain_tx_hash}
                   <small>TX: {String(withdrawal.chain_tx_hash)} · LT: {String(withdrawal.chain_lt || '—')}</small>
+                {/if}
+                {#if withdrawal.multisig_status}
+                  <small>{lang==='ru'?'Статус мультисига':'Multisig'}: {String(withdrawal.multisig_status)} · {lang==='ru'?'Ордер':'Order'} #{String(withdrawal.order_seqno ?? '—')}</small>
+                  {#if withdrawal.first_signer_address}<small>{lang==='ru'?'Первый подписант':'First signer'}: {String(withdrawal.first_signer_address)}</small>{/if}
+                {/if}
+                {#if withdrawal.status === 'queued'}
+                  <button class="match-button" type="button" onclick={()=>prepareGramWithdrawalProposal(withdrawal)} disabled={treasuryWithdrawalActionBusy !== '' || !walletConnected || adminTreasury?.status !== 'verified'}>{treasuryWithdrawalActionBusy===String(withdrawal.id)?'…':(lang==='ru'?'Создать ордер 1/2':'Create order 1/2')}</button>
+                  {#if treasuryWithdrawalProposalId === String(withdrawal.id)}
+                    <button class="refresh-button" type="button" onclick={()=>verifyGramWithdrawalProposal(String(withdrawal.id))}>{lang==='ru'?'Проверить ордер':'Verify order'}</button>
+                  {/if}
+                {:else if withdrawal.status === 'awaiting_multisig'}
+                  <button class="match-button" type="button" onclick={()=>prepareGramWithdrawalApproval(withdrawal)} disabled={treasuryWithdrawalActionBusy !== '' || !walletConnected || adminTreasury?.status !== 'verified'}>{treasuryWithdrawalActionBusy===String(withdrawal.id)?'…':(lang==='ru'?'Подготовить подпись 2/2':'Prepare approval 2/2')}</button>
+                  {#if treasuryWithdrawalApprovalId === String(withdrawal.id)}
+                    <button class="refresh-button" type="button" onclick={()=>verifyGramWithdrawalApproval(String(withdrawal.id))}>{lang==='ru'?'Проверить подпись':'Verify approval'}</button>
+                  {/if}
                 {/if}
               </div>
             {/each}
