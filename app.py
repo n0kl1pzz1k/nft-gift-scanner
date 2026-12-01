@@ -739,8 +739,9 @@ async def create_gram_withdrawal_request(
             "payout_nano": str(withdrawal["payout_nano"]),
             "destination_address": withdrawal["destination_address"],
             "network": withdrawal["network"],
-            "automatic_payout_available": False,
-            "message": "Withdrawal reserved; multisig execution is not enabled.",
+            "automatic_payout_available": os.getenv("HASSLE_TON_WITHDRAWAL_EXECUTION_ENABLED", "").strip() == "1",
+            "message": "Withdrawal reserved; the 2-of-3 signer flow will verify the on-chain payout.",
+
         }
     except GramWithdrawalError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
