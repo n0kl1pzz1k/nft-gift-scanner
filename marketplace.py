@@ -1391,9 +1391,14 @@ def sync_ton_nft_assets(*, owner_telegram_id: str, wallets: list[dict[str, Any]]
             continue
         # Wallet proof binds the Telegram account to this address; TonAPI's
         # direct-owner NFT response supplies the current on-chain owner assertion.
-        asset_type = str(item.get("asset_type") or "gift")
+        asset_type = str(item.get("asset_type") or "gift").strip().lower()
         if asset_type not in {"gift", "username", "number"}:
-            asset_type = "gift"
+            # Never relabel an arbitrary TON NFT as a Telegram gift. Unsupported
+            # provider taxonomy must fail closed until its DB constraints,
+            # delivery adapter and tests are added together.
+            raise ValueError(
+                "Unsupported TON NFT asset type; refusing to classify it as a Telegram gift"
+            )
         verification_reference = str(item.get("verification_reference") or "")
         if asset_type in {"username", "number"} and not verification_reference.startswith("ton-contract-v1:"):
             raise ValueError("Fragment assets require a successful TON contract verification")
