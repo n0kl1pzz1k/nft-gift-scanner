@@ -293,6 +293,22 @@ def test_postgres_runtime_smoke_initializes_auth_assets_listing_and_readiness():
             assert response.status_code == 201, response.text
             assert response.json()["item"]["title"] == "Verified PostgreSQL Gift"
 
+            collectible_response = client.post(
+                "/api/marketplace/orders",
+                headers={"X-Telegram-Init-Data": "verified-test-credential"},
+                json={
+                    "kind": "listing",
+                    "asset_id": collectible["id"],
+                    "title": "Client title must not override collectible metadata",
+                    "price": "2.5",
+                    "currency": "TON",
+                    "note": "Generic collectible listing smoke test",
+                },
+            )
+            assert collectible_response.status_code == 201, collectible_response.text
+            assert collectible_response.json()["item"]["title"] == "Verified Generic TON Collectible"
+            assert collectible_response.json()["item"]["asset_type"] == "collectible"
+
             app_module = __import__("app")
             readiness = asyncio.run(app_module.readiness())
             assert readiness["status"] == "ready"
