@@ -7,7 +7,7 @@
     title: string;
     image_url?: string;
     asset_traits_json?: string;
-    asset_type?: 'gift' | 'username' | 'number' | null;
+    asset_type?: 'gift' | 'username' | 'number' | 'collectible' | null;
     owner: string;
     price: string | number;
     currency: 'TON' | 'XTR';
@@ -30,8 +30,8 @@
   let { order, favorite, lang, sellerProfileId, onSeller, onFavorite, onOffer, onOpen, canOffer, isMine, onManage, backgroundColor }: Props = $props();
   let failedImageUrl = $state('');
 
-  function assetType(order: AssetOrder): 'gift' | 'username' | 'number' | 'unknown' {
-    return order.asset_type === 'gift' || order.asset_type === 'username' || order.asset_type === 'number'
+  function assetType(order: AssetOrder): 'gift' | 'username' | 'number' | 'collectible' | 'unknown' {
+    return order.asset_type === 'gift' || order.asset_type === 'username' || order.asset_type === 'number' || order.asset_type === 'collectible'
       ? order.asset_type
       : 'unknown';
   }
@@ -50,8 +50,9 @@
   const typeLabel = $derived(kind === 'number'
     ? (lang === 'ru' ? 'Номер 888' : 'Anonymous number')
     : kind === 'username' ? 'Username'
-      : kind === 'unknown' ? (lang === 'ru' ? 'Актив' : 'Asset')
-        : (lang === 'ru' ? 'NFT-подарок' : 'NFT Gift'));
+      : kind === 'collectible' ? (lang === 'ru' ? 'TON NFT' : 'TON NFT')
+        : kind === 'unknown' ? (lang === 'ru' ? 'Актив' : 'Asset')
+          : (lang === 'ru' ? 'NFT-подарок' : 'NFT Gift'));
 </script>
 
 <article class="asset-card" in:fade={{ duration: 160 }}>
