@@ -2337,6 +2337,8 @@ def create_marketplace_router(
                 return "Telegram usernames"
             if asset_type == "number":
                 return "Anonymous numbers"
+            if asset_type == "collectible" and not title:
+                return "Other TON collectibles"
             hash_parts = title.rsplit("#", 1)
             if len(hash_parts) == 2 and hash_parts[1].strip().isdigit():
                 title = hash_parts[0].strip()
