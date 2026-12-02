@@ -17,7 +17,7 @@ class TonNftAssetTaxonomyTests(unittest.TestCase):
                     nft_items=[{
                         "address": "0:" + "1" * 64,
                         "wallet_address": "wallet-a",
-                        "asset_type": "collectible",
+                        "asset_type": "unsupported_asset_type",
                         "title": "Generic TON collectible",
                     }],
                     complete=False,
@@ -54,6 +54,37 @@ class TonNftAssetTaxonomyTests(unittest.TestCase):
 
         self.assertEqual(result, [asset])
         self.assertEqual(register_asset.call_args.kwargs["asset_type"], "gift")
+
+    def test_generic_collectible_type_is_preserved(self):
+        asset = {
+            "id": "asset-collectible",
+            "source": "ton_nft",
+            "external_asset_id": "0:" + "3" * 64,
+            "owner_telegram_id": "101",
+            "title": "Generic TON collectible",
+            "asset_type": "collectible",
+            "image_url": "",
+            "status": "verified",
+            "verified_at": 1,
+        }
+        with (
+            patch.object(marketplace, "register_verified_asset", return_value=asset) as register_asset,
+            patch.object(marketplace, "save_verified_asset_traits"),
+        ):
+            result = marketplace.sync_ton_nft_assets(
+                owner_telegram_id="101",
+                wallets=[{"address": "wallet-a"}],
+                nft_items=[{
+                    "address": "0:" + "3" * 64,
+                    "wallet_address": "wallet-a",
+                    "asset_type": "collectible",
+                    "title": "Generic TON collectible",
+                }],
+                complete=False,
+            )
+
+        self.assertEqual(result, [asset])
+        self.assertEqual(register_asset.call_args.kwargs["asset_type"], "collectible")
 
 
 if __name__ == "__main__":
