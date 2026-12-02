@@ -153,6 +153,12 @@ def initialize_postgres_marketplace_schema(connection: Any) -> dict[str, Any]:
     if not callable(getattr(connection,"execute",None)) or not bool(getattr(connection,"supports_for_update",False)):
         raise TypeError("A PostgreSQL adapter connection is required")
     for statement in _TABLES: connection.execute(statement)
+    # Expand server-owned asset taxonomy in place. Replacing named CHECK
+    # constraints is additive for existing rows and preserves all foreign keys.
+    connection.execute("ALTER TABLE verified_assets DROP CONSTRAINT IF EXISTS verified_assets_asset_type_check")
+    connection.execute("ALTER TABLE verified_assets ADD CONSTRAINT verified_assets_asset_type_check CHECK(asset_type IN ('gift','username','number','collectible'))")
+    connection.execute("ALTER TABLE marketplace_orders DROP CONSTRAINT IF EXISTS marketplace_orders_asset_type_check")
+    connection.execute("ALTER TABLE marketplace_orders ADD CONSTRAINT marketplace_orders_asset_type_check CHECK(asset_type IS NULL OR asset_type IN ('gift','username','number','collectible'))")
     # Migrate the audit allow-list in place for databases created by earlier builds.
     connection.execute("ALTER TABLE security_audit_events DROP CONSTRAINT IF EXISTS security_audit_events_action_check")
     connection.execute("ALTER TABLE security_audit_events ADD CONSTRAINT security_audit_events_action_check CHECK(action IN ('telegram_session_revoked','telegram_sessions_revoked_all','ton_wallet_linked','ton_wallet_revoked','admin_report_dismissed','admin_order_removed','admin_asset_revoked'))")
