@@ -255,6 +255,18 @@ def test_postgres_runtime_smoke_initializes_auth_assets_listing_and_readiness():
             )
             assert asset["owner_telegram_id"] == "123456789"
 
+            collectible = marketplace.register_verified_asset(
+                source="ton_nft",
+                external_asset_id="ton-collectible-postgres-smoke",
+                owner_telegram_id="123456789",
+                title="Verified Generic TON Collectible",
+                asset_type="collectible",
+                image_url="",
+                verification_method="ton_connect_proof",
+                verification_reference="verified-reference-collectible-postgres-smoke",
+            )
+            assert collectible["asset_type"] == "collectible"
+
             api = FastAPI()
             verify_user = lambda _value: {
                 "id": "123456789", "first_name": "Postgres",
