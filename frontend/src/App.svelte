@@ -9,9 +9,9 @@
   import HassleSplash from './lib/HassleSplash.svelte';
   import LegalCenter from './lib/LegalCenter.svelte';
 
-  type VerifiedAsset = { id:string; source:string; external_asset_id:string; title:string; asset_type:'gift'|'username'|'number'; image_url:string; verified_at:number; active_listing_id:string|null; traits_json?:string };
+  type VerifiedAsset = { id:string; source:string; external_asset_id:string; title:string; asset_type:'gift'|'username'|'number'|'collectible'; image_url:string; verified_at:number; active_listing_id:string|null; traits_json?:string };
   type MarketplaceOrder = {
-    id: string; external_asset_id?: string | null; collection?: string | null; kind: 'listing' | 'buy-order'; title: string; asset_id?: string | null; image_url?: string; asset_type?: 'gift' | 'username' | 'number' | null;
+    id: string; external_asset_id?: string | null; collection?: string | null; kind: 'listing' | 'buy-order'; title: string; asset_id?: string | null; image_url?: string; asset_type?: 'gift' | 'username' | 'number' | 'collectible' | null;
     price: string | number; currency: 'TON' | 'XTR'; status: 'active' | 'matched' | 'cancelled';
     createdAt: number; updatedAt: number; owner: string; isMine: boolean; note?: string; seller_profile_id?: string | null; asset_traits_json?: string; buy_now_enabled?: boolean; events?: {type:string;createdAt:number}[];
   };
@@ -49,7 +49,7 @@
     collections: MarketCollectionStat[];
   };
   type View = 'orders' | 'auctions' | 'offers' | 'create' | 'favorites' | 'profile' | 'seller';
-  type AssetTypeFilter = 'all' | 'gift' | 'username' | 'number';
+  type AssetTypeFilter = 'all' | 'gift' | 'username' | 'number' | 'collectible';
 
   const API = (import.meta.env.VITE_API_BASE_URL || window.API_BASE || 'https://hassle-nft-market.up.railway.app').replace(/\/$/, '');
   let lang = $state<'ru' | 'en'>('ru');
@@ -89,7 +89,7 @@
   let marketSearch = $state('');
   let marketplaceLoading = $state(true);
   let marketError = $state('');
-  let createAssetType = $state<'gift'|'username'|'number'>('gift');
+  let createAssetType = $state<'gift'|'username'|'number'|'collectible'>('gift');
   let assetTypeFilter = $state<AssetTypeFilter>('all');
   let marketSort = $state<'recent'|'price-low'|'price-high'|'id-low'|'id-high'>('recent');
   let marketCollectionSearch = $state('');
@@ -355,7 +355,7 @@
   function assetTypeOf(order: MarketplaceOrder): AssetTypeFilter | 'unknown' {
     // Never infer an asset category from a display title. Only server-owned
     // metadata supplied by the verified asset import pipeline is authoritative.
-    return order.asset_type === 'gift' || order.asset_type === 'username' || order.asset_type === 'number'
+    return order.asset_type === 'gift' || order.asset_type === 'username' || order.asset_type === 'number' || order.asset_type === 'collectible'
       ? order.asset_type
       : 'unknown';
   }
@@ -363,6 +363,7 @@
     return type === 'number' ? (lang === 'ru' ? 'Номер 888' : 'Anonymous number')
       : type === 'username' ? 'Username'
       : type === 'gift' ? (lang === 'ru' ? 'NFT-подарок' : 'NFT Gift')
+      : type === 'collectible' ? (lang === 'ru' ? 'Обычный NFT' : 'Collectible NFT')
       : (lang === 'ru' ? 'Все активы' : 'All assets');
   }
   function haptic(kind: 'light'|'medium'|'success'|'error' = 'light') {
@@ -2222,7 +2223,7 @@
           <div><span>{lang==='ru'?'Заявки на покупку':'Buy requests'}</span><strong>{marketplaceStats.active_buy_requests.toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong></div>
           <div><span>{lang==='ru'?'Сделки закрыты':'Matched deals'}</span><strong>{marketplaceStats.matched_orders.toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong></div>
         </div>
-        <div class="market-category-rail" aria-label={lang==='ru'?'Категории':'Categories'}><button class:chosen={assetTypeFilter==='all'} onclick={()=>assetTypeFilter='all'}>{lang==='ru'?'Все':'All'}</button><button class:chosen={assetTypeFilter==='gift'} onclick={()=>assetTypeFilter='gift'}>{lang==='ru'?'Подарки':'Gifts'}</button><button class:chosen={assetTypeFilter==='username'} onclick={()=>assetTypeFilter='username'}>Username</button><button class:chosen={assetTypeFilter==='number'} onclick={()=>assetTypeFilter='number'}>+888</button></div>
+        <div class="market-category-rail" aria-label={lang==='ru'?'Категории':'Categories'}><button class:chosen={assetTypeFilter==='all'} onclick={()=>assetTypeFilter='all'}>{lang==='ru'?'Все':'All'}</button><button class:chosen={assetTypeFilter==='gift'} onclick={()=>assetTypeFilter='gift'}>{lang==='ru'?'Подарки':'Gifts'}</button><button class:chosen={assetTypeFilter==='username'} onclick={()=>assetTypeFilter='username'}>Username</button><button class:chosen={assetTypeFilter==='number'} onclick={()=>assetTypeFilter='number'}>+888</button><button class:chosen={assetTypeFilter==='collectible'} onclick={()=>assetTypeFilter='collectible'}>{lang==='ru'?'NFT':'Collectibles'}</button></div>
         <div class="market-toolbar">
           <label class="market-search market-search-primary"><span class="market-search-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></span><input type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" bind:value={marketSearch} placeholder={lang==='ru'?'Поиск подарка, username или номера':'Search gifts, usernames or numbers'} aria-label={lang==='ru'?'Поиск активов':'Search assets'}/></label>
           <button class="filter-open-button" type="button" onclick={()=>showFilterSheet=true}><span class="filter-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M7 12h10M10 17h4"/></svg></span>{lang==='ru'?'Фильтры':'Filters'}{#if hasMarketFilters}<i>•</i>{/if}</button>
@@ -2233,7 +2234,7 @@
               <button class="modal-close" type="button" onclick={()=>showFilterSheet=false} aria-label={lang==='ru'?'Закрыть':'Close'}>×</button>
               <div class="eyebrow">HASSLE NFT · DISCOVERY</div><h2 id="market-filter-title">{lang==='ru'?'Фильтры каталога':'Marketplace filters'}</h2>
               <div class="filter-sheet-grid compact-filter-grid">
-                <label>{lang==='ru'?'Тип':'Type'}<select class="form-input" bind:value={assetTypeFilter}><option value="all">{lang==='ru'?'Все':'All'}</option><option value="gift">{lang==='ru'?'Подарки':'Gifts'}</option><option value="username">Username</option><option value="number">+888</option></select></label>
+                <label>{lang==='ru'?'Тип':'Type'}<select class="form-input" bind:value={assetTypeFilter}><option value="all">{lang==='ru'?'Все':'All'}</option><option value="gift">{lang==='ru'?'Подарки':'Gifts'}</option><option value="username">Username</option><option value="number">+888</option><option value="collectible">{lang==='ru'?'Обычный NFT':'Collectible NFT'}</option></select></label>
                 <label>{lang==='ru'?'Валюта':'Currency'}<select class="form-input" bind:value={marketCurrency}><option value="all">{lang==='ru'?'Любая':'Any'}</option><option value="TON">GRAM</option><option value="XTR">Stars</option></select></label>
                 <label>{lang==='ru'?'Цена от':'Min price'}<input class="form-input" type="number" min="0" step="any" bind:value={marketMinPrice} disabled={marketCurrency==='all'} placeholder="0" inputmode="decimal"/></label>
                 <label>{lang==='ru'?'Цена до':'Max price'}<input class="form-input" type="number" min="0" step="any" bind:value={marketMaxPrice} disabled={marketCurrency==='all'} placeholder="∞" inputmode="decimal"/></label>
