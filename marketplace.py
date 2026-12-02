@@ -356,7 +356,7 @@ def init_marketplace_db() -> None:
             external_asset_id TEXT NOT NULL,
             owner_telegram_id TEXT NOT NULL,
             title TEXT NOT NULL,
-            asset_type TEXT NOT NULL CHECK(asset_type IN ('gift', 'username', 'number')),
+            asset_type TEXT NOT NULL CHECK(asset_type IN ('gift', 'username', 'number', 'collectible')),
             image_url TEXT NOT NULL DEFAULT '',
             verification_method TEXT NOT NULL CHECK(verification_method IN ('telegram_gift_owner', 'ton_connect_proof', 'telegram_username_owner', 'anonymous_number_owner')),
             verification_reference_hash TEXT NOT NULL,
@@ -573,7 +573,7 @@ def init_marketplace_db() -> None:
         # of guessing the category from a seller-editable title.
         order_columns = {row["name"] for row in conn.execute("PRAGMA table_info(marketplace_orders)").fetchall()}
         if "asset_type" not in order_columns:
-            conn.execute("ALTER TABLE marketplace_orders ADD COLUMN asset_type TEXT CHECK(asset_type IS NULL OR asset_type IN ('gift', 'username', 'number'))")
+            conn.execute("ALTER TABLE marketplace_orders ADD COLUMN asset_type TEXT CHECK(asset_type IS NULL OR asset_type IN ('gift', 'username', 'number', 'collectible'))")
         if "asset_id" not in order_columns:
             conn.execute("ALTER TABLE marketplace_orders ADD COLUMN asset_id TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_marketplace_orders_asset ON marketplace_orders(asset_id, status)")
@@ -1159,6 +1159,7 @@ def register_verified_asset(*, source: str, external_asset_id: str, owner_telegr
         ("ton_nft", "gift", "ton_connect_proof"),
         ("ton_nft", "username", "ton_connect_proof"),
         ("ton_nft", "number", "ton_connect_proof"),
+        ("ton_nft", "collectible", "ton_connect_proof"),
         ("telegram_username", "username", "telegram_username_owner"),
         ("anonymous_number", "number", "anonymous_number_owner"),
     }
@@ -1392,7 +1393,7 @@ def sync_ton_nft_assets(*, owner_telegram_id: str, wallets: list[dict[str, Any]]
         # Wallet proof binds the Telegram account to this address; TonAPI's
         # direct-owner NFT response supplies the current on-chain owner assertion.
         asset_type = str(item.get("asset_type") or "gift").strip().lower()
-        if asset_type not in {"gift", "username", "number"}:
+        if asset_type not in {"gift", "username", "number", "collectible"}:
             # Never relabel an arbitrary TON NFT as a Telegram gift. Unsupported
             # provider taxonomy must fail closed until its DB constraints,
             # delivery adapter and tests are added together.
