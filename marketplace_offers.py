@@ -1025,7 +1025,7 @@ def create_marketplace_offers_router(
                 or deal["asset_status"] != "verified"
                 or str(deal["owner_telegram_id"]) != str(deal["listing_owner_id"])
                 or deal["source"] not in {"ton_nft", "telegram_gift"}
-                or deal["asset_type"] not in {"gift", "username", "number"}
+                or deal["asset_type"] not in {"gift", "username", "number", "collectible"}
                 or str(deal["listing_owner_id"]) == buyer_id
             ):
                 raise HTTPException(status_code=409, detail="Deal or verified asset is not eligible for GRAM balance checkout")
