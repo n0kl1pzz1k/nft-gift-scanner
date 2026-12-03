@@ -103,7 +103,7 @@ export function prepareGetgemsFixedPriceSale(
   return {
     address: saleAddress.toString({ bounceable: true, urlSafe: true }),
     stateInit,
-    stateInitBoc: Cell.fromBoc(beginCell().store(storeStateInit(stateInit)).endCell().toBoc()).toString(),
+    stateInitBoc: storeStateInit(stateInit).toBoc().toString("base64"),
     deployBodyBoc: deployBody.toBoc().toString("base64"),
     codeHash,
   };
