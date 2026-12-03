@@ -54,12 +54,12 @@
         : (lang === 'ru' ? 'NFT-подарок' : 'NFT Gift'));
 </script>
 
-<article class="asset-card" in:fade={{ duration: 160 }}>
+<article class="asset-card">
   <div class={'asset-art asset-art-' + kind} style={`background-color: ${({midnight:'#171c24',violet:'#39245d',blue:'#173b62',emerald:'#164a3d',rose:'#5a293d',gold:'#59451d'})[backgroundColor]}`}>
     {#if kind === 'username'}
-      <img class="asset-brand-art" src="/brand/hassle-mark.webp" alt=""/><span class="asset-at">@</span><strong>{order.title.replace(/^@/, '')}</strong><small>TELEGRAM USERNAME</small>
+      <span class="asset-at" aria-hidden="true">@</span><strong>{order.title.replace(/^@/, '')}</strong><small>Telegram username</small>
     {:else if kind === 'number'}
-      <img class="asset-brand-art" src="/brand/hassle-mark.webp" alt=""/><span class="asset-number">{order.title.replace(/[^0-9+]/g, '') || '888'}</span><small>ANONYMOUS NUMBER</small>
+      <span class="asset-number">{order.title.replace(/[^0-9+]/g, '') || '888'}</span><small>Anonymous number</small>
     {:else if kind === 'gift'}
       {#if order.image_url && failedImageUrl !== order.image_url}<img class="asset-gift-image" src={order.image_url} alt={order.title} loading="lazy" onerror={()=>failedImageUrl=order.image_url || ''} />{:else}<div class="asset-preview-placeholder"><svg class="asset-placeholder-icon" viewBox="0 0 64 64" fill="none" aria-hidden="true"><path d="M10 27h44v29H10zM7 19h50v10H7zM32 19v37M32 19c-12 0-18-3-18-9 0-4 3-6 7-6 7 0 11 8 11 15Zm0 0c12 0 18-3 18-9 0-4-3-6-7-6-7 0-11 8-11 15Z" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/></svg><small>{lang === 'ru' ? 'Ожидается изображение подарка' : 'Gift artwork pending'}</small></div>{/if}
     {:else}
@@ -74,7 +74,7 @@
     {#if traits.length}
       <div class="asset-card-traits" aria-label={lang==='ru'?'Характеристики NFT':'NFT traits'}>
         {#each traits as trait (trait.key)}
-          <span class="asset-card-trait">{#if trait.key==='backdrop' && trait.colors?.center}<i class="asset-card-trait-swatch" style={'background:linear-gradient(135deg,'+trait.colors.center+','+(trait.colors.edge||trait.colors.center)+')'}></i>{/if}<small>{trait.key==='model'?'MODEL':trait.key==='symbol'?'SYMBOL':'BACKDROP'}</small><b>{trait.name}</b>{#if trait.tier}<em>{trait.tier.toUpperCase()}</em>{:else if trait.rarity!==undefined}<em>{trait.rarity}%</em>{/if}</span>
+          <span class="asset-card-trait">{#if trait.key==='backdrop' && trait.colors?.center}<i class="asset-card-trait-swatch" style={'background:linear-gradient(135deg,'+trait.colors.center+','+(trait.colors.edge||trait.colors.center)+')'}></i>{/if}<small>{trait.key==='model'?'Model':trait.key==='symbol'?'Symbol':'Backdrop'}</small><b>{trait.name}</b>{#if trait.tier}<em>{trait.tier.toUpperCase()}</em>{:else if trait.rarity!==undefined}<em>{trait.rarity}%</em>{/if}</span>
         {/each}
       </div>
     {/if}
