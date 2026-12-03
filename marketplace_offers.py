@@ -733,13 +733,19 @@ def create_marketplace_offers_router(
                 raise HTTPException(status_code=422, detail="TON offers support at most 9 decimal places")
             if not _test_unverified_assets_allowed():
                 verified_asset = conn.execute(
-                    """SELECT 1 FROM verified_assets
+                    """SELECT source FROM verified_assets
                        WHERE id = ? AND owner_telegram_id = ? AND status = 'verified'""",
                     (order["asset_id"], order["user_id"]),
                 ).fetchone()
                 if verified_asset is None:
                     conn.rollback()
                     raise HTTPException(status_code=409, detail="Offers require a currently verified asset listing")
+                if verified_asset["source"] == "ton_nft":
+                    conn.rollback()
+                    raise HTTPException(
+                        status_code=409,
+                        detail="On-chain TON NFT offers are paused until the listing is verified inside the Getgems V4R1 escrow contract",
+                    )
             if order["status"] != "active":
                 conn.rollback()
                 raise HTTPException(status_code=409, detail="This marketplace listing is no longer active")
@@ -820,6 +826,13 @@ def create_marketplace_offers_router(
             ).fetchone() if order["asset_id"] else None
             asset_source = asset["source"] if asset is not None else None
             asset_status = asset["status"] if asset is not None else None
+
+            if asset_source == "ton_nft":
+                conn.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail="On-chain TON NFT purchases are paused until the listing is verified inside the Getgems V4R1 escrow contract",
+                )
 
             if order["kind"] != "listing" or order["status"] != "active":
                 conn.rollback()
