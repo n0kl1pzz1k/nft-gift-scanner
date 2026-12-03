@@ -371,13 +371,13 @@ def test_postgres_ownership_transfer_rolls_back_then_cancels_stale_listing():
             })
 
             asset = marketplace.register_verified_asset(
-                source="telegram_gift",
+                source="telegram_username",
                 external_asset_id="ton-nft-transfer-atomicity",
                 owner_telegram_id="101",
                 title="Original verified gift",
-                asset_type="gift",
+                asset_type="username",
                 image_url="",
-                verification_method="ton_connect_proof",
+                verification_method="telegram_username_owner",
                 verification_reference="original-transfer-verification-reference",
             )
 
@@ -579,13 +579,13 @@ def test_postgres_concurrent_duplicate_offers_are_serialized_per_listing():
                 "id": "303", "username": "outsider", "first_name": "Outsider",
             })
             asset = marketplace.register_verified_asset(
-                source="telegram_gift",
+                source="telegram_username",
                 external_asset_id="ton-nft-concurrent-offer",
                 owner_telegram_id="101",
                 title="Verified concurrency gift",
-                asset_type="gift",
+                asset_type="username",
                 image_url="",
-                verification_method="ton_connect_proof",
+                verification_method="telegram_username_owner",
                 verification_reference="concurrency-owner-verification-reference",
             )
 
@@ -955,13 +955,13 @@ def test_postgres_concurrent_duplicate_deal_cancellations_release_reservation_on
                 "id": "303", "username": "outsider", "first_name": "Outsider",
             })
             asset = marketplace.register_verified_asset(
-                source="telegram_gift",
+                source="telegram_username",
                 external_asset_id="ton-nft-deal-cancel-idempotency",
                 owner_telegram_id="101",
                 title="Verified deal cancellation gift",
-                asset_type="gift",
+                asset_type="username",
                 image_url="",
-                verification_method="ton_connect_proof",
+                verification_method="telegram_username_owner",
                 verification_reference="deal-cancel-idempotency-verification",
             )
 
