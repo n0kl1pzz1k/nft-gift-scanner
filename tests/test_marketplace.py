@@ -3069,15 +3069,16 @@ class SharedMarketplaceTests(unittest.TestCase):
         self.assertEqual(created.status_code, 201, created.text)
         order_id = created.json()["item"]["id"]
 
-        response = self.client.post(
-            f"/api/marketplace/orders/{order_id}/buy-now",
-            headers=buyer_headers,
-            json={"idempotency_key": "buy-now-idempotency-0001"},
-        )
+        with patch.object(marketplace, "_test_ton_owner_recheck_skipped", return_value=False):
+            response = self.client.post(
+                f"/api/marketplace/orders/{order_id}/buy-now",
+                headers=buyer_headers,
+                json={"idempotency_key": "buy-now-idempotency-0001"},
+            )
         self.assertEqual(response.status_code, 409, response.text)
         self.assertIn("Getgems V4R1 escrow", response.json()["detail"])
 
-    def test_ton_nft_offer_is_blocked_until_getgems_escrow_verification(self):
+    def test_ton_nft_offer_may_be_submitted_but_not_accepted_before_getgems_escrow(self):
         seller_headers = {"X-Telegram-Init-Data": "user-a"}
         buyer_headers = {"X-Telegram-Init-Data": "user-b"}
         asset = marketplace.register_verified_asset(
@@ -3098,13 +3099,20 @@ class SharedMarketplaceTests(unittest.TestCase):
         )
         self.assertEqual(created.status_code, 201, created.text)
 
-        response = self.client.post(
+        offer = self.client.post(
             "/api/marketplace/offers",
             headers=buyer_headers,
             json={"order_id": created.json()["item"]["id"], "amount": "75", "note": "Offer"},
         )
-        self.assertEqual(response.status_code, 409, response.text)
-        self.assertIn("Getgems V4R1 escrow", response.json()["detail"])
+        self.assertEqual(offer.status_code, 201, offer.text)
+        with patch.object(marketplace, "_test_ton_owner_recheck_skipped", return_value=False):
+            accepted = self.client.patch(
+                f"/api/marketplace/offers/{offer.json()['item']['id']}",
+                headers=seller_headers,
+                json={"action": "accept"},
+            )
+        self.assertEqual(accepted.status_code, 409, accepted.text)
+        self.assertIn("Getgems V4R1 escrow", accepted.json()["detail"])
 
     def test_offer_creation_rolls_back_when_received_notification_insert_fails(self):
         owner_headers = {"X-Telegram-Init-Data": "user-a"}
