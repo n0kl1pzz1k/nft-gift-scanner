@@ -17,7 +17,7 @@ from typing import Callable, Literal
 
 from fastapi import APIRouter, Body, Header, HTTPException, Query
 
-from marketplace import _enforce_user_rate_limit, _verified_asset_actions_enabled, _test_unverified_assets_allowed, _migrate_legacy_marketplace_table_names, _checkout_enabled_for_order, _gram_balance_checkout_enabled_for_order, _ton_amount_has_valid_precision
+from marketplace import _enforce_user_rate_limit, _verified_asset_actions_enabled, _test_unverified_assets_allowed, _migrate_legacy_marketplace_table_names, _checkout_enabled_for_order, _gram_balance_checkout_enabled_for_order, _telegram_stars_required_for_digital_goods, _ton_amount_has_valid_precision
 from database import begin_write, select_for_update, require_sqlite_connection, db as _database_db
 from pydantic import BaseModel, Field, field_validator
 from marketplace_payments import list_escrow_events
@@ -950,6 +950,11 @@ def create_marketplace_offers_router(
         user = _require_user(x_telegram_init_data, verify_telegram_init_data)
         buyer_id = str(user["id"])
         _enforce_user_rate_limit(buyer_id, "gram_balance_checkout", 5)
+        if _telegram_stars_required_for_digital_goods():
+            raise HTTPException(
+                status_code=409,
+                detail="Digital goods in Telegram Mini Apps must be purchased with Telegram Stars; GRAM balance checkout is unavailable.",
+            )
         if os.getenv("HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED", "0") != "1":
             raise HTTPException(status_code=503, detail="GRAM balance checkout is not enabled")
         try:
@@ -3823,6 +3828,11 @@ def create_marketplace_offers_router(
         user = _require_user(x_telegram_init_data, verify_telegram_init_data)
         buyer_id = str(user["id"])
         _enforce_user_rate_limit(buyer_id, "ton_checkout", 5)
+        if _telegram_stars_required_for_digital_goods():
+            raise HTTPException(
+                status_code=409,
+                detail="Digital goods in Telegram Mini Apps must be purchased with Telegram Stars; TON checkout is unavailable.",
+            )
         if os.getenv("HASSLE_TON_CHECKOUT_ENABLED", "0") != "1":
             raise HTTPException(status_code=503, detail="TON checkout is not enabled")
         treasury = os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip()
