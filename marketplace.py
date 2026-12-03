@@ -1605,10 +1605,23 @@ def _enforce_user_rate_limit(user_id: str, action: str, limit: int, window_secon
             pass
     _enforce_sqlite_user_rate_limit(user_id, action, limit, window_seconds)
 
+def _telegram_stars_required_for_digital_goods() -> bool:
+    """Fail closed to Telegram Stars for digital-goods checkout in Telegram production apps.
+
+    Local test/development environments may exercise alternative rails, but a
+    production Mini App must not enable TON or internal GRAM checkout for NFTs
+    and other digital goods.
+    """
+    environment = os.getenv("APP_ENV", "production").strip().lower()
+    return environment not in {"test", "development"}
+
+
 def _gram_balance_checkout_enabled_for_order(
     currency: str, asset_source: str | None, asset_status: str | None,
 ) -> bool:
     """Return whether the internal GRAM rail is fully configured for this deliverable asset."""
+    if _telegram_stars_required_for_digital_goods():
+        return False
     try:
         fee_buffer_nano = int(os.getenv("HASSLE_TON_MULTISIG_PAYOUT_FEE_BUFFER_NANO", "100000000"))
     except (TypeError, ValueError):
@@ -1633,7 +1646,9 @@ def _gram_balance_checkout_enabled_for_order(
 
 
 def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_status: str | None) -> bool:
-    """Expose Buy Now only when both the settlement rail and delivery adapter are supported."""
+    """Expose only policy-compatible, verified checkout rails in the current environment."""
+    if _telegram_stars_required_for_digital_goods() and currency != "XTR":
+        return False
     if not _verified_asset_actions_enabled():
         return False
     test_unverified = _test_unverified_assets_allowed()
