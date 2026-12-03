@@ -371,13 +371,13 @@ def test_postgres_ownership_transfer_rolls_back_then_cancels_stale_listing():
             })
 
             asset = marketplace.register_verified_asset(
-                source="telegram_username",
+                source="ton_nft",
                 external_asset_id="ton-nft-transfer-atomicity",
                 owner_telegram_id="101",
                 title="Original verified gift",
-                asset_type="username",
+                asset_type="gift",
                 image_url="",
-                verification_method="telegram_username_owner",
+                verification_method="ton_connect_proof",
                 verification_reference="original-transfer-verification-reference",
             )
 
