@@ -195,9 +195,14 @@ async def verify_getgems_sale_escrow(
     if not all(checks.values()):
         return {"verified": False, "checks": checks, "sale": state}
 
-    from ton_nft_inventory import fetch_nft_owner
-    live_owner = await fetch_nft_owner(expected["nft_address"], client=client)
-    nft_in_escrow = live_owner.get("owner_address") == _raw_address(sale_address)
+    from ton_nft_chain import verify_nft_owner_onchain
+    live_owner = await verify_nft_owner_onchain(
+        expected["nft_address"], _raw_address(sale_address), client=client,
+    )
+    nft_in_escrow = (
+        live_owner.get("verified") is True
+        and live_owner.get("owner_address") == _raw_address(sale_address)
+    )
     checks["nft_owned_by_sale_contract"] = nft_in_escrow
     return {
         "verified": all(checks.values()),
