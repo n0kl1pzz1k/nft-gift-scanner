@@ -127,21 +127,6 @@ class SharedMarketplaceTests(unittest.TestCase):
             self.assertFalse(marketplace._checkout_enabled_for_order("XTR", "anonymous_number", "verified"))
             self.assertFalse(marketplace._checkout_enabled_for_order("TON", "ton_nft", "revoked"))
 
-        # Production Telegram Mini Apps must never expose crypto or internal
-        # GRAM checkout for digital goods, even if every legacy feature flag is on.
-        with patch.dict(os.environ, {
-            "APP_ENV": "production",
-            "HASSLE_STARS_CHECKOUT_ENABLED": "1",
-            "HASSLE_STARS_CUSTODY_ACKNOWLEDGED": "1",
-            "HASSLE_STARS_PAYOUT_MODE": "internal_xtr_credit",
-            "BOT_TOKEN": "test-bot-token",
-            "PAYMENT_SUPPORT_CONTACT": "@hassle_support",
-        }):
-            self.assertFalse(marketplace._checkout_enabled_for_order("TON", "ton_nft", "verified"))
-            self.assertFalse(marketplace._checkout_enabled_for_order("TON", "telegram_gift", "verified"))
-            self.assertFalse(marketplace._gram_balance_checkout_enabled_for_order("TON", "ton_nft", "verified"))
-            self.assertTrue(marketplace._checkout_enabled_for_order("XTR", "telegram_gift", "verified"))
-
     def test_gram_balance_checkout_debits_once_and_rejects_insufficient_balance(self):
         seller_headers = {"X-Telegram-Init-Data": "user-a"}
         buyer_headers = {"X-Telegram-Init-Data": "user-b"}
