@@ -159,13 +159,13 @@ class SharedMarketplaceTests(unittest.TestCase):
         assets = []
         for suffix, title in (("a", "Checkout TON NFT Gift"), ("b", "Second TON NFT Gift")):
             assets.append(marketplace.register_verified_asset(
-                source="telegram_gift",
+                source="ton_nft",
                 external_asset_id="0:" + suffix * 64,
                 owner_telegram_id="101",
                 title=title,
                 asset_type="gift",
                 image_url="",
-                verification_method="telegram_gift_owner",
+                verification_method="ton_connect_proof",
                 verification_reference=f"gram-balance-checkout-reference-{suffix}",
             ))
 
@@ -182,18 +182,17 @@ class SharedMarketplaceTests(unittest.TestCase):
             "PAYMENT_SUPPORT_CONTACT": "@hassle_support",
         }):
             listings = []
-            with patch("marketplace.get_telegram_business_gift_ref", return_value={"owned_gift_id": "test-gift", "business_connection_id": "test-connection"}):
-                for asset, price in zip(assets, ("1.25", "9")):
-                    listing = self.client.post(
-                        "/api/marketplace/orders",
-                        headers=seller_headers,
-                        json={
-                            "kind": "listing", "asset_id": asset["id"],
-                            "title": asset["title"], "price": price, "currency": "TON",
-                        },
-                    )
-                    self.assertEqual(listing.status_code, 201, listing.text)
-                    listings.append(listing.json()["item"]["id"])
+            for asset, price in zip(assets, ("1.25", "9")):
+                listing = self.client.post(
+                    "/api/marketplace/orders",
+                    headers=seller_headers,
+                    json={
+                        "kind": "listing", "asset_id": asset["id"],
+                        "title": asset["title"], "price": price, "currency": "TON",
+                    },
+                )
+                self.assertEqual(listing.status_code, 201, listing.text)
+                listings.append(listing.json()["item"]["id"])
 
             deals = []
             for index, order_id in enumerate(listings):
