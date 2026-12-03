@@ -1333,29 +1333,24 @@ def create_marketplace_offers_router(
                 if row["currency"] != row["order_currency"]:
                     conn.rollback()
                     raise HTTPException(status_code=409, detail="Offer currency no longer matches the listing")
-                if not _test_unverified_assets_allowed():
-                    asset = conn.execute(
-                        """SELECT id FROM verified_assets
-                           WHERE id = ? AND owner_telegram_id = ? AND status = 'verified'""",
-                        (row["order_asset_id"], row["order_owner_id"]),
-                    ).fetchone()
-                    if asset is None:
-                        conn.rollback()
-                        raise HTTPException(status_code=409, detail="The listing no longer has a verified owner asset")
-                    asset_source = conn.execute(
-                        "SELECT source FROM verified_assets WHERE id=? AND owner_telegram_id=? AND status='verified'",
-                        (row["order_asset_id"], row["order_owner_id"]),
-                    ).fetchone()
-                    if (
-                        asset_source is not None
-                        and asset_source["source"] == "ton_nft"
-                        and not marketplace_module._test_ton_owner_recheck_skipped()
-                    ):
-                        conn.rollback()
-                        raise HTTPException(
-                            status_code=409,
-                            detail="This offer cannot be accepted until the TON NFT is verified inside the Getgems V4R1 escrow contract",
-                        )
+                asset_source = conn.execute(
+                    """SELECT source FROM verified_assets
+                       WHERE id=? AND owner_telegram_id=? AND status='verified'""",
+                    (row["order_asset_id"], row["order_owner_id"]),
+                ).fetchone()
+                if asset_source is None and not _test_unverified_assets_allowed():
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="The listing no longer has a verified owner asset")
+                if (
+                    asset_source is not None
+                    and asset_source["source"] == "ton_nft"
+                    and not marketplace_module._test_ton_owner_recheck_skipped()
+                ):
+                    conn.rollback()
+                    raise HTTPException(
+                        status_code=409,
+                        detail="This offer cannot be accepted until the TON NFT is verified inside the Getgems V4R1 escrow contract",
+                    )
                 open_deal = conn.execute(
                     """SELECT id FROM marketplace_deals
                        WHERE order_id = ? AND status NOT IN ('cancelled', 'expired', 'completed')""",
