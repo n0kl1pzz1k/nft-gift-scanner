@@ -3,7 +3,7 @@
  *
  * Contract source: getgems-io/nft-contracts
  * File: packages/contracts/sources/nft-fixprice-sale-v4r1.fc
- * License: MIT, Copyright (c) 2022 Getgems.
+ * License: MIT, Copyright (c) 2022 Getgems. See licenses/GETGEMS-NFT-CONTRACTS-MIT.txt.
  * Upstream code hash (hex):
  * 6b95a6418b9c9d2359045d1e7559b8d549ae0e506f24caab58fa30c8fb1feb86
  *
