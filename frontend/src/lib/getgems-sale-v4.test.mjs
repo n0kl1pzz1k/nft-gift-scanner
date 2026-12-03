@@ -4,7 +4,13 @@ import { Address, Cell, contractAddress } from "@ton/core";
 import {
   GETGEMS_FIXPRICE_V4R1_CODE_HASH,
   prepareGetgemsFixedPriceSale,
-  buildNftTransferToSalePayload,\n  buildSaleDeployTransaction,\n  buildNftCustodyTransferTransaction,\n  SALE_DEPLOY_VALUE_NANO,\n  NFT_CUSTODY_TRANSFER_VALUE_NANO,\n  buildSalePurchaseTransaction,\n  buildSaleCancelTransaction,
+  buildNftTransferToSalePayload,
+  buildSaleDeployTransaction,
+  buildNftCustodyTransferTransaction,
+  SALE_DEPLOY_VALUE_NANO,
+  NFT_CUSTODY_TRANSFER_VALUE_NANO,
+  buildSalePurchaseTransaction,
+  buildSaleCancelTransaction,
 } from "./getgems-sale-v4.ts";
 
 const config = {
