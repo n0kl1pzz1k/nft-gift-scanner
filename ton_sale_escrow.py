@@ -129,6 +129,8 @@ async def fetch_getgems_sale_state(
         except Exception as exc:
             raise ValueError("TONAPI returned malformed Getgems sale contract code") from exc
 
+        if not token:
+            await asyncio.sleep(4.1)
         getter_response = await session.get(
             f"/v2/blockchain/accounts/{raw_sale}/methods/get_fix_price_data_v4",
             headers=headers,
@@ -174,8 +176,8 @@ async def verify_getgems_sale_escrow(
             raise ValueError(f"Expected {name} percent is invalid")
 
     state = await fetch_getgems_sale_state(sale_address, client=client)
-    expected_fee = round(float(marketplace_fee_percent) * 100_000)
-    expected_royalty = round(float(royalty_percent) * 100_000)
+    expected_fee = int(float(marketplace_fee_percent) * 100_000 + 0.5)
+    expected_royalty = int(float(royalty_percent) * 100_000 + 0.5)
     checks = {
         "code_hash": state.get("code_hash") == GETGEMS_FIXPRICE_V4R1_CODE_HASH,
         "not_sold": state.get("is_complete") is False and state.get("sold_at") == 0,
