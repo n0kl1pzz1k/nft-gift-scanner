@@ -10,7 +10,7 @@
  * Keep the upstream BOC and hash pinned together. Do not update one without
  * re-running the contract emulator tests and the code-hash assertion.
  */
-import { Address, beginCell, Cell, contractAddress, StateInit } from "@ton/core";
+import { Address, beginCell, Cell, contractAddress, type StateInit } from "@ton/core";
 
 export const GETGEMS_FIXPRICE_V4R1_CODE_HASH =
   "6b95a6418b9c9d2359045d1e7559b8d549ae0e506f24caab58fa30c8fb1feb86";
@@ -27,6 +27,16 @@ export type FixedPriceSaleConfig = {
   marketplaceFeePercent: number;
   royaltyPercent: number;
   createdAt: number;
+};
+
+export const TON_MAINNET_NETWORK = "-239";
+export const SALE_DEPLOY_VALUE_NANO = "100000000"; // 0.1 TON; contract minimum used by cancel/buy paths.
+export const NFT_CUSTODY_TRANSFER_VALUE_NANO = "100000000"; // 0.1 TON for NFT item execution and notification.
+
+export type TonConnectTransaction = {
+  validUntil: number;
+  network: string;
+  messages: Array<{ address: string; amount: string; payload?: string; stateInit?: string }>;
 };
 
 export type PreparedFixedPriceSale = {
@@ -135,4 +145,61 @@ export function buildNftTransferToSalePayload(
     .endCell()
     .toBoc()
     .toString("base64");
+}
+
+
+/**
+ * First seller-authorized wallet step: deploy the deterministic sale contract.
+ * The NFT is deliberately NOT transferred in this transaction. HASSLE must
+ * observe the deployed contract and verify its code/data before the next step.
+ */
+export function buildSaleDeployTransaction(
+  sale: PreparedFixedPriceSale,
+  validUntil: number,
+  amountNano = SALE_DEPLOY_VALUE_NANO,
+): TonConnectTransaction {
+  if (!Number.isSafeInteger(validUntil) || validUntil <= Math.floor(Date.now() / 1000)) {
+    throw new Error("Sale deployment request has expired");
+  }
+  if (!/^\\d+$/.test(amountNano) || BigInt(amountNano) < 10_000_000n) {
+    throw new Error("Sale deployment funding is too low");
+  }
+  return {
+    validUntil,
+    network: TON_MAINNET_NETWORK,
+    messages: [{
+      address: sale.address,
+      amount: amountNano,
+      stateInit: sale.stateInitBoc,
+      payload: sale.deployBodyBoc,
+    }],
+  };
+}
+
+/**
+ * Second seller-authorized wallet step. Call only after backend confirms that
+ * the sale contract is active and its on-chain data matches the listing.
+ */
+export function buildNftCustodyTransferTransaction(
+  sale: PreparedFixedPriceSale,
+  nftAddress: string,
+  sellerAddress: string,
+  validUntil: number,
+  amountNano = NFT_CUSTODY_TRANSFER_VALUE_NANO,
+): TonConnectTransaction {
+  if (!Number.isSafeInteger(validUntil) || validUntil <= Math.floor(Date.now() / 1000)) {
+    throw new Error("NFT custody request has expired");
+  }
+  if (!/^\\d+$/.test(amountNano) || BigInt(amountNano) < 10_000_000n) {
+    throw new Error("NFT custody transfer funding is too low");
+  }
+  return {
+    validUntil,
+    network: TON_MAINNET_NETWORK,
+    messages: [{
+      address: Address.parse(nftAddress).toString({ bounceable: true, urlSafe: true }),
+      amount: amountNano,
+      payload: buildNftTransferToSalePayload(sale.address, sellerAddress),
+    }],
+  };
 }
