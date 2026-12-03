@@ -1079,7 +1079,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   overflow:hidden!important;
   text-overflow:ellipsis!important;
   white-space:nowrap!important;
-  font-size:10px!important;
+  font-size:11px!important;
   line-height:1.2!important;
 }
 .profile-main .profile-balance-chevron { flex:0 0 auto!important; }
@@ -1120,7 +1120,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .profile-main .profile-balance-token { flex-basis:22px!important; width:22px!important; height:22px!important; }
   .profile-main .profile-balance-token svg { width:20px!important; height:20px!important; flex-basis:20px!important; }
   .profile-main .profile-balance-values strong { font-size:12px!important; }
-  .profile-main .profile-wallet-link .ton-wallet-button { min-height:34px!important; font-size:10px!important; }
+  .profile-main .profile-wallet-link .ton-wallet-button { min-height:34px!important; font-size:11px!important; }
 }
 @media(max-width:380px) {
   .profile-main {
@@ -1172,3 +1172,37 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .market-period-label>span { background:var(--hassle-muted)!important; box-shadow:none!important; }
 .market-collections-heading .eyebrow { text-transform:none!important; letter-spacing:0!important; }
 .market-collections-empty,.market-data-footnote { color:var(--hassle-muted)!important; }
+
+
+/* Mobile legibility guard: every small text role remains readable at 11px or above. */
+@media(max-width:620px) {
+  .market-app small,
+  .market-app .eyebrow,
+  .market-app .asset-id,
+  .market-app .asset-owner,
+  .market-app .asset-type-pill,
+  .market-app .asset-card-trait small,
+  .market-app .asset-card-trait em,
+  .market-app .profile-premium,
+  .market-app .profile-balance-values small,
+  .market-app .profile-heading-user,
+  .market-app .profile-inventory-heading small,
+  .market-app .profile-business-status,
+  .market-app .profile-asset-action,
+  .market-app .profile-asset-copy small,
+  .market-app .order-kind,
+  .market-app .market-live-stats span,
+  .market-app .market-period-label,
+  .market-app .market-data-footnote,
+  .market-app .market-kpi>small,
+  .market-app .market-kpi>span,
+  .market-app .footer,
+  .market-app .sidebar-version,
+  .market-app .nav-caption,
+  .market-app .brand small {
+    font-size:11px!important;
+    letter-spacing:0!important;
+  }
+  .profile-main .profile-balance-values small,
+  .profile-main .profile-wallet-link .ton-wallet-button { font-size:11px!important; }
+}
