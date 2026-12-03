@@ -4,7 +4,7 @@ import { Address, Cell, contractAddress } from "@ton/core";
 import {
   GETGEMS_FIXPRICE_V4R1_CODE_HASH,
   prepareGetgemsFixedPriceSale,
-  buildNftTransferToSalePayload,\n  buildSaleDeployTransaction,\n  buildNftCustodyTransferTransaction,\n  SALE_DEPLOY_VALUE_NANO,\n  NFT_CUSTODY_TRANSFER_VALUE_NANO,
+  buildNftTransferToSalePayload,\n  buildSaleDeployTransaction,\n  buildNftCustodyTransferTransaction,\n  SALE_DEPLOY_VALUE_NANO,\n  NFT_CUSTODY_TRANSFER_VALUE_NANO,\n  buildSalePurchaseTransaction,\n  buildSaleCancelTransaction,
 } from "./getgems-sale-v4.ts";
 
 const config = {
@@ -105,4 +105,31 @@ test("NFT custody transfer rejects expired requests and malformed addresses", ()
   const prepared = prepareGetgemsFixedPriceSale(config);
   assert.throws(() => buildNftCustodyTransferTransaction(prepared, config.nftAddress, config.marketplaceAddress, 1));
   assert.throws(() => buildNftCustodyTransferTransaction(prepared, "not-an-address", config.marketplaceAddress, Math.floor(Date.now() / 1000) + 300));
+});
+
+test("native GRAM wallet purchase pays exact price plus V4R1 gas reserve", () => {
+  const validUntil = Math.floor(Date.now() / 1000) + 300;
+  const tx = buildSalePurchaseTransaction("0:" + "55".repeat(32), 2_500_000_000n, validUntil, 9n);
+  assert.equal(tx.network, "-239");
+  assert.equal(tx.messages[0].amount, "2600000000");
+  const body = Cell.fromBase64(tx.messages[0].payload).beginParse();
+  assert.equal(body.loadUint(32), 0x2);
+  assert.equal(body.loadUintBig(64), 9n);
+});
+
+test("seller cancellation uses the upstream V4R1 cancel opcode and gas reserve", () => {
+  const validUntil = Math.floor(Date.now() / 1000) + 300;
+  const tx = buildSaleCancelTransaction("0:" + "66".repeat(32), validUntil, 11n);
+  assert.equal(tx.network, "-239");
+  assert.equal(tx.messages[0].amount, "100000000");
+  const body = Cell.fromBase64(tx.messages[0].payload).beginParse();
+  assert.equal(body.loadUint(32), 0x3);
+  assert.equal(body.loadUintBig(64), 11n);
+});
+
+test("purchase and cancellation reject invalid inputs", () => {
+  const validUntil = Math.floor(Date.now() / 1000) + 300;
+  assert.throws(() => buildSalePurchaseTransaction("0:" + "55".repeat(32), 0n, validUntil));
+  assert.throws(() => buildSalePurchaseTransaction("0:" + "55".repeat(32), 1n, validUntil, 2n ** 64n));
+  assert.throws(() => buildSaleCancelTransaction("invalid", validUntil));
 });
