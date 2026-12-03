@@ -175,6 +175,42 @@ def test_expiry_requires_a_persisted_multisig_proposal():
     conn.close()
 
 
+def test_withdrawal_observer_uses_onchain_second_approval_even_if_client_callback_was_missed():
+    from app import _withdrawal_multisig_second_approval_confirmed
+
+    intent = {"status": "approval_prepared", "second_signer_index": 1}
+    order = {
+        "sent_for_execution": True,
+        "approvals_num": 2,
+        "approvals": [{"approved": True}, {"approved": True}, {"approved": False}],
+    }
+    assert _withdrawal_multisig_second_approval_confirmed(intent, order) is True
+
+
+def test_withdrawal_observer_rejects_unapproved_or_unbound_second_signer():
+    from app import _withdrawal_multisig_second_approval_confirmed
+
+    order = {
+        "sent_for_execution": True,
+        "approvals_num": 2,
+        "approvals": [{"approved": True}, {"approved": True}, {"approved": False}],
+    }
+    assert not _withdrawal_multisig_second_approval_confirmed(
+        {"status": "approval_prepared", "second_signer_index": 2}, order
+    )
+    assert not _withdrawal_multisig_second_approval_confirmed(
+        {"status": "order_verified", "second_signer_index": 1}, order
+    )
+    assert not _withdrawal_multisig_second_approval_confirmed(
+        {"status": "approval_prepared", "second_signer_index": 1},
+        {**order, "sent_for_execution": False},
+    )
+    assert not _withdrawal_multisig_second_approval_confirmed(
+        {"status": "approval_prepared", "second_signer_index": 1},
+        {**order, "approvals_num": 1},
+    )
+
+
 def test_outgoing_observer_requires_successful_non_aborted_exact_message():
     tx = {
         "success": True,

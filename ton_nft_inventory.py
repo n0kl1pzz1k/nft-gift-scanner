@@ -150,6 +150,9 @@ def _normalise_nft(item: dict[str, Any], wallet_address: str) -> dict[str, Any] 
         "image_url": image_url,
         "attributes": metadata.get("attributes") if isinstance(metadata.get("attributes"), (list, dict)) else [],
         "collection_address": raw_collection_address,
+        # Fragment collections have dedicated semantics. Every other directly
+        # owned TON NFT is a generic collectible, never a Telegram gift.
+        "asset_type": fragment_asset_type(raw_collection_address) or "collectible",
         "trust": str(item.get("trust") or "none"),
         "collection_verified": "true" if item.get("verified") is True else "false",
     }

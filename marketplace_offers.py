@@ -17,7 +17,8 @@ from typing import Callable, Literal
 
 from fastapi import APIRouter, Body, Header, HTTPException, Query
 
-from marketplace import _enforce_user_rate_limit, _verified_asset_actions_enabled, _test_unverified_assets_allowed, _migrate_legacy_marketplace_table_names, _checkout_enabled_for_order, _ton_amount_has_valid_precision
+import marketplace as marketplace_module
+from marketplace import _enforce_user_rate_limit, _verified_asset_actions_enabled, _test_unverified_assets_allowed, _migrate_legacy_marketplace_table_names, _checkout_enabled_for_order, _gram_balance_checkout_enabled_for_order, _ton_amount_has_valid_precision
 from database import begin_write, select_for_update, require_sqlite_connection, db as _database_db
 from pydantic import BaseModel, Field, field_validator
 from marketplace_payments import list_escrow_events
@@ -28,6 +29,119 @@ DB_PATH = os.getenv("HASSLE_NFT_DB_PATH", os.getenv("GIFT_RADAR_DB_PATH", os.get
 def _db():
     # Preserve the legacy path override while centralizing connection lifetime.
     return _database_db(DB_PATH)
+
+
+def _verified_internal_gram_escrow_funding(
+    conn, *, deal_id: str, expected_treasury: str,
+):
+    """Validate internal-balance escrow provenance and available treasury backing."""
+    import json
+    from decimal import Decimal
+    from ton_nft_inventory import normalise_ton_address
+
+    events = conn.execute(
+        """SELECT actor_user_id,event_data,created_at
+           FROM marketplace_escrow_events
+           WHERE deal_id=? AND event_type='escrow_funded'
+           ORDER BY created_at DESC LIMIT 2""",
+        (str(deal_id),),
+    ).fetchall()
+    if len(events) != 1:
+        raise ValueError("Exactly one escrow funding event is required")
+    event = events[0]
+    try:
+        data = json.loads(event["event_data"] or "{}")
+        buyer_id = str(data["buyer_telegram_id"])
+        treasury = str(data["treasury"]).strip()
+        amount = Decimal(str(data["amount"]))
+        ledger_id = str(data["ledger_transaction_id"])
+        if (
+            data.get("provider") != "internal_gram_balance"
+            or data.get("currency") != "TON"
+            or not buyer_id.isdigit()
+            or str(event["actor_user_id"]) != buyer_id
+            or not treasury
+            or not ledger_id
+            or not amount.is_finite()
+            or amount <= 0
+            or not _ton_amount_has_valid_precision(amount)
+            or normalise_ton_address(treasury) != normalise_ton_address(expected_treasury)
+        ):
+            raise ValueError("Internal GRAM funding metadata is invalid")
+    except Exception as exc:
+        raise ValueError("Internal GRAM funding metadata is invalid") from exc
+
+    transaction = conn.execute(
+        """SELECT id,reference_type,reference_id,currency,amount
+           FROM marketplace_ledger_transactions WHERE id=?""",
+        (ledger_id,),
+    ).fetchone()
+    if (
+        transaction is None
+        or transaction["reference_type"] != "deal"
+        or str(transaction["reference_id"]) != str(deal_id)
+        or transaction["currency"] != "TON"
+        or Decimal(str(transaction["amount"])) != amount
+    ):
+        raise ValueError("Internal GRAM escrow ledger transaction does not match")
+    entries = conn.execute(
+        """SELECT account_type,account_id,direction,currency,amount
+           FROM marketplace_ledger_entries WHERE transaction_id=?""",
+        (ledger_id,),
+    ).fetchall()
+    actual_entries = {
+        (str(row["account_type"]), str(row["account_id"]), str(row["direction"]),
+         str(row["currency"]), str(row["amount"]))
+        for row in entries
+    }
+    expected_entries = {
+        ("user_balance", buyer_id, "debit", "TON", format(amount.normalize(), "f")),
+        ("escrow", str(deal_id), "credit", "TON", format(amount.normalize(), "f")),
+    }
+    if len(entries) != 2 or actual_entries != expected_entries:
+        raise ValueError("Internal GRAM escrow ledger entries do not match")
+
+    # A user-balance liability is not enough: the treasury must still have the
+    # corresponding on-chain asset backing before a seller payout is prepared.
+    treasury_account = f"mainnet:{treasury}"
+    treasury_entries = conn.execute(
+        """SELECT direction,amount FROM marketplace_ledger_entries
+           WHERE account_type='external_chain' AND account_id=? AND currency='TON'""",
+        (treasury_account,),
+    ).fetchall()
+    backed = Decimal("0")
+    for row in treasury_entries:
+        value = Decimal(str(row["amount"]))
+        if not value.is_finite() or value <= 0:
+            raise ValueError("Treasury ledger balance requires reconciliation")
+        if row["direction"] == "debit":
+            backed += value
+        elif row["direction"] == "credit":
+            backed -= value
+        else:
+            raise ValueError("Treasury ledger balance requires reconciliation")
+    active_reservations = conn.execute(
+        """SELECT amount_nano FROM marketplace_multisig_payout_reservations
+           WHERE treasury=? AND expiration_date>? AND deal_id<>?""",
+        (expected_treasury, int(time.time()), str(deal_id)),
+    ).fetchall()
+    fee_buffer_nano = int(os.getenv("HASSLE_TON_MULTISIG_PAYOUT_FEE_BUFFER_NANO", "100000000"))
+    if fee_buffer_nano <= 0 or fee_buffer_nano > 1_000_000_000:
+        raise ValueError("Configured multisig payout fee buffer is outside the safe range")
+    fee_buffer = Decimal(fee_buffer_nano) / Decimal(1_000_000_000)
+    reserved = sum(
+        (Decimal(int(row["amount_nano"])) / Decimal(1_000_000_000))
+        for row in active_reservations
+    ) + fee_buffer * len(active_reservations)
+    if backed - reserved < amount + fee_buffer:
+        raise ValueError("Treasury has insufficient unreserved ledger-backed GRAM liquidity including fees")
+    return {
+        "buyer_telegram_id": buyer_id,
+        "treasury": treasury,
+        "amount": amount,
+        "funded_at": int(event["created_at"]),
+        "ledger_transaction_id": ledger_id,
+    }
 
 
 async def _require_ton_multisig_2_of_3(address: str) -> None:
@@ -618,15 +732,14 @@ def create_marketplace_offers_router(
             if order["currency"] == "TON" and not _ton_amount_has_valid_precision(payload.amount):
                 conn.rollback()
                 raise HTTPException(status_code=422, detail="TON offers support at most 9 decimal places")
-            if not _test_unverified_assets_allowed():
-                verified_asset = conn.execute(
-                    """SELECT 1 FROM verified_assets
-                       WHERE id = ? AND owner_telegram_id = ? AND status = 'verified'""",
-                    (order["asset_id"], order["user_id"]),
-                ).fetchone()
-                if verified_asset is None:
-                    conn.rollback()
-                    raise HTTPException(status_code=409, detail="Offers require a currently verified asset listing")
+            verified_asset = conn.execute(
+                """SELECT source FROM verified_assets
+                   WHERE id = ? AND owner_telegram_id = ? AND status = 'verified'""",
+                (order["asset_id"], order["user_id"]),
+            ).fetchone()
+            if verified_asset is None and not _test_unverified_assets_allowed():
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Offers require a currently verified asset listing")
             if order["status"] != "active":
                 conn.rollback()
                 raise HTTPException(status_code=409, detail="This marketplace listing is no longer active")
@@ -707,6 +820,13 @@ def create_marketplace_offers_router(
             ).fetchone() if order["asset_id"] else None
             asset_source = asset["source"] if asset is not None else None
             asset_status = asset["status"] if asset is not None else None
+
+            if asset_source == "ton_nft" and not marketplace_module._test_ton_owner_recheck_skipped():
+                conn.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail="On-chain TON NFT purchases are paused until the listing is verified inside the Getgems V4R1 escrow contract",
+                )
 
             if order["kind"] != "listing" or order["status"] != "active":
                 conn.rollback()
@@ -820,6 +940,291 @@ def create_marketplace_offers_router(
             "idempotent_replay": False,
         }
 
+    @router.post("/deals/{deal_id}/gram-balance-checkout")
+    async def create_gram_balance_checkout(
+        deal_id: str,
+        payload: BuyNowRequest,
+        x_telegram_init_data: str | None = Header(default=None),
+    ):
+        """Pay a verified TON-denominated listing from the buyer's internal GRAM balance."""
+        import hashlib
+        from ton_nft_inventory import fetch_nft_owner, normalise_ton_address
+        from marketplace_payments import (
+            PaymentConflict, PaymentStateError, append_escrow_event,
+            post_ledger_transaction, transition_deal_status,
+        )
+
+        user = _require_user(x_telegram_init_data, verify_telegram_init_data)
+        buyer_id = str(user["id"])
+        _enforce_user_rate_limit(buyer_id, "gram_balance_checkout", 5)
+        if os.getenv("HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED", "0") != "1":
+            raise HTTPException(status_code=503, detail="GRAM balance checkout is not enabled")
+        try:
+            fee_buffer_nano = int(os.getenv("HASSLE_TON_MULTISIG_PAYOUT_FEE_BUFFER_NANO", "100000000"))
+        except (TypeError, ValueError) as exc:
+            raise HTTPException(status_code=503, detail="GRAM payout fee reserve is not configured safely") from exc
+        if fee_buffer_nano <= 0 or fee_buffer_nano > 1_000_000_000:
+            raise HTTPException(status_code=503, detail="GRAM payout fee reserve is outside the safe range")
+        if (
+            os.getenv("HASSLE_TON_NETWORK", "mainnet").strip().lower() != "mainnet"
+            or os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") != "1"
+            or os.getenv("HASSLE_TON_PAYOUT_MODE", "") != "manual_multisig_2_of_3"
+            or not os.getenv("TONAPI_TOKEN", "").strip()
+            or not os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip()
+        ):
+            raise HTTPException(status_code=503, detail="Verified Mainnet GRAM multisig settlement is not configured")
+        treasury = os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip()
+        expected_treasury = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
+        if not treasury or not expected_treasury:
+            raise HTTPException(status_code=503, detail="Pinned GRAM treasury is not configured")
+
+        digest = hashlib.sha256(
+            f"{deal_id}|{buyer_id}|{payload.idempotency_key}".encode("utf-8")
+        ).hexdigest()
+        ledger_key = f"gram-balance-checkout:{digest}"
+
+        # Check a completed replay before any live-owner call. The asset may
+        # already belong to the buyer after a successful delivery.
+        with _db() as conn:
+            deal = conn.execute(
+                """SELECT d.*,o.status AS listing_status,o.currency AS listing_currency,
+                          o.asset_id,a.source,a.asset_type,a.external_asset_id,
+                          a.owner_telegram_id,a.status AS asset_status
+                   FROM marketplace_deals d
+                   JOIN marketplace_orders o ON o.id=d.order_id
+                   JOIN verified_assets a ON a.id=o.asset_id
+                   WHERE d.id=?""",
+                (deal_id,),
+            ).fetchone()
+            if deal is None or str(deal["offer_sender_id"]) != buyer_id:
+                raise HTTPException(status_code=404, detail="Deal not found")
+            amount = Decimal(str(deal["agreed_amount"]))
+            if not amount.is_finite() or amount <= 0 or not _ton_amount_has_valid_precision(amount):
+                raise HTTPException(status_code=409, detail="Deal has an invalid GRAM amount")
+            prior = conn.execute(
+                "SELECT id FROM marketplace_ledger_transactions WHERE idempotency_key=?",
+                (ledger_key,),
+            ).fetchone()
+            if prior is not None:
+                if deal["status"] not in {"paid", "delivery_pending", "completed", "disputed"}:
+                    raise HTTPException(status_code=409, detail="GRAM payment ledger and deal state require reconciliation")
+                begin_write(conn, f"deal:{deal_id}", f"user-balance:{buyer_id}")
+                replay = post_ledger_transaction(
+                    conn, idempotency_key=ledger_key, reference_type="deal",
+                    reference_id=deal_id, currency="TON",
+                    debit_account=("user_balance", buyer_id),
+                    credit_account=("escrow", deal_id),
+                    debit_amount=amount, credit_amount=amount,
+                )
+                conn.rollback()
+                return {
+                    "deal_id": deal_id, "status": deal["status"],
+                    "currency": "GRAM", "ledger_currency": "TON",
+                    "amount": format(amount, "f"),
+                    "ledger_transaction_id": prior["id"],
+                    "idempotent_replay": True,
+                }
+            if (
+                deal["status"] != "payment_not_enabled"
+                or deal["listing_status"] != "matched"
+                or deal["currency"] != "TON"
+                or deal["listing_currency"] != "TON"
+                or deal["asset_status"] != "verified"
+                or str(deal["owner_telegram_id"]) != str(deal["listing_owner_id"])
+                or deal["source"] not in {"ton_nft", "telegram_gift"}
+                or deal["asset_type"] not in {"gift", "username", "number"}
+                or str(deal["listing_owner_id"]) == buyer_id
+            ):
+                raise HTTPException(status_code=409, detail="Deal or verified asset is not eligible for GRAM balance checkout")
+            seller_id = str(deal["listing_owner_id"])
+            wallets = conn.execute(
+                """SELECT telegram_id,address FROM verified_wallets
+                   WHERE telegram_id IN (?,?) AND network='-239' AND revoked_at IS NULL""",
+                (buyer_id, seller_id),
+            ).fetchall()
+            wallet_map = {str(row["telegram_id"]): str(row["address"]) for row in wallets}
+            if buyer_id not in wallet_map or seller_id not in wallet_map:
+                raise HTTPException(status_code=409, detail="Buyer and seller must link TON-Proof verified Mainnet wallets")
+            if deal["source"] == "telegram_gift":
+                gift_ref = conn.execute(
+                    """SELECT r.owned_gift_id
+                       FROM telegram_business_gift_refs r
+                       JOIN telegram_business_connections c
+                         ON c.telegram_id=r.owner_telegram_id
+                        AND c.business_connection_id=r.business_connection_id
+                       WHERE r.asset_id=? AND r.owner_telegram_id=?
+                         AND c.is_enabled=TRUE
+                         AND c.can_transfer_and_upgrade_gifts=TRUE""",
+                    (deal["asset_id"], seller_id),
+                ).fetchone()
+                if gift_ref is None:
+                    raise HTTPException(status_code=409, detail="Seller's Telegram Business gift transfer permission is unavailable")
+
+        # The payout treasury must be the pinned live 2-of-3 contract with no
+        # proposer bypass. A configured address alone is never sufficient.
+        try:
+            from ton_multisig import _raw_address, fetch_ton_multisig_config, is_two_of_three_multisig
+            if _raw_address(treasury) != _raw_address(expected_treasury):
+                raise ValueError("Treasury does not match the pinned multisig address")
+            config = await fetch_ton_multisig_config(expected_treasury)
+            proposers = config.get("proposers") if isinstance(config, dict) else None
+            if not is_two_of_three_multisig(config, expected_treasury) or not isinstance(proposers, list) or proposers:
+                raise ValueError("Treasury must be the exact 2-of-3 multisig with an empty proposer set")
+        except Exception as exc:
+            raise HTTPException(status_code=503, detail="Pinned 2-of-3 GRAM treasury could not be verified") from exc
+
+        if deal["source"] == "ton_nft":
+            try:
+                seller_raw = normalise_ton_address(wallet_map[seller_id])
+                live_owner = await fetch_nft_owner(str(deal["external_asset_id"]))
+                actual_owner = normalise_ton_address(str(live_owner.get("owner_address") or ""))
+            except Exception as exc:
+                raise HTTPException(status_code=503, detail="Live TON NFT ownership is temporarily unavailable") from exc
+            if live_owner.get("is_scam") is True or live_owner.get("trust") == "blacklist" or actual_owner != seller_raw:
+                raise HTTPException(status_code=409, detail="Seller no longer owns this TON NFT; no GRAM was charged")
+
+        now = int(time.time())
+        with _db() as conn:
+            begin_write(conn, f"deal:{deal_id}", f"user-balance:{buyer_id}")
+            locked_deal = conn.execute(
+                select_for_update(conn, """SELECT d.*,o.status AS listing_status,
+                    o.currency AS listing_currency,o.asset_id,a.source,a.asset_type,
+                    a.owner_telegram_id,a.status AS asset_status
+                    FROM marketplace_deals d
+                    JOIN marketplace_orders o ON o.id=d.order_id
+                    JOIN verified_assets a ON a.id=o.asset_id
+                    WHERE d.id=?"""),
+                (deal_id,),
+            ).fetchone()
+            if locked_deal is None or str(locked_deal["offer_sender_id"]) != buyer_id:
+                conn.rollback()
+                raise HTTPException(status_code=404, detail="Deal not found")
+            if (
+                locked_deal["status"] != "payment_not_enabled"
+                or locked_deal["listing_status"] != "matched"
+                or locked_deal["currency"] != "TON"
+                or locked_deal["listing_currency"] != "TON"
+                or locked_deal["asset_status"] != "verified"
+                or str(locked_deal["owner_telegram_id"]) != str(locked_deal["listing_owner_id"])
+                or locked_deal["source"] not in {"ton_nft", "telegram_gift"}
+                or str(locked_deal["listing_owner_id"]) == buyer_id
+            ):
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Deal or asset state changed before GRAM payment")
+            if locked_deal["source"] == "telegram_gift":
+                gift_ref = conn.execute(
+                    """SELECT r.owned_gift_id
+                       FROM telegram_business_gift_refs r
+                       JOIN telegram_business_connections c
+                         ON c.telegram_id=r.owner_telegram_id
+                        AND c.business_connection_id=r.business_connection_id
+                       WHERE r.asset_id=? AND r.owner_telegram_id=?
+                         AND c.is_enabled=TRUE
+                         AND c.can_transfer_and_upgrade_gifts=TRUE""",
+                    (locked_deal["asset_id"], str(locked_deal["listing_owner_id"])),
+                ).fetchone()
+                if gift_ref is None:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Telegram Business gift transfer permission was revoked")
+            wallet_rows = conn.execute(
+                """SELECT telegram_id FROM verified_wallets
+                   WHERE telegram_id IN (?,?) AND network='-239' AND revoked_at IS NULL""",
+                (buyer_id, str(locked_deal["listing_owner_id"])),
+            ).fetchall()
+            if {str(row["telegram_id"]) for row in wallet_rows} != {buyer_id, str(locked_deal["listing_owner_id"])}:
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="A buyer or seller TON-Proof wallet was revoked")
+            amount = Decimal(str(locked_deal["agreed_amount"]))
+            if not amount.is_finite() or amount <= 0 or not _ton_amount_has_valid_precision(amount):
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Deal has an invalid GRAM amount")
+
+            balance_rows = conn.execute(
+                """SELECT direction,amount FROM marketplace_ledger_entries
+                   WHERE account_type='user_balance' AND account_id=? AND currency='TON'""",
+                (buyer_id,),
+            ).fetchall()
+            available = Decimal("0")
+            for entry in balance_rows:
+                entry_amount = Decimal(str(entry["amount"]))
+                if not entry_amount.is_finite() or entry_amount <= 0:
+                    conn.rollback()
+                    raise HTTPException(status_code=503, detail="GRAM balance requires reconciliation")
+                if entry["direction"] == "credit":
+                    available += entry_amount
+                elif entry["direction"] == "debit":
+                    available -= entry_amount
+                else:
+                    conn.rollback()
+                    raise HTTPException(status_code=503, detail="GRAM balance requires reconciliation")
+            if available < amount:
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Insufficient available GRAM balance")
+
+            try:
+                ledger = post_ledger_transaction(
+                    conn, idempotency_key=ledger_key, reference_type="deal",
+                    reference_id=deal_id, currency="TON",
+                    debit_account=("user_balance", buyer_id),
+                    credit_account=("escrow", deal_id),
+                    debit_amount=amount, credit_amount=amount, now=now,
+                )
+                transition_deal_status(
+                    conn, deal_id=deal_id, new_status="awaiting_payment",
+                    actor_user_id=buyer_id,
+                    idempotency_key=f"{deal_id}:gram-balance:{digest}:requested",
+                    event_type="deal_payment_requested",
+                    event_data={"provider": "internal_gram_balance", "currency": "GRAM", "amount": format(amount, "f")},
+                    now=now,
+                )
+                transition_deal_status(
+                    conn, deal_id=deal_id, new_status="payment_pending",
+                    actor_user_id=buyer_id,
+                    idempotency_key=f"{deal_id}:gram-balance:{digest}:pending",
+                    event_type="payment_pending",
+                    event_data={"provider": "internal_gram_balance", "currency": "GRAM"},
+                    now=now,
+                )
+                transition_deal_status(
+                    conn, deal_id=deal_id, new_status="paid",
+                    actor_user_id=buyer_id,
+                    idempotency_key=f"{deal_id}:gram-balance:{digest}:confirmed",
+                    event_type="payment_confirmed",
+                    event_data={"provider": "internal_gram_balance", "currency": "GRAM", "amount": format(amount, "f")},
+                    now=now,
+                )
+                append_escrow_event(
+                    conn, deal_id=deal_id, actor_user_id=buyer_id,
+                    event_type="escrow_funded",
+                    event_key=f"{deal_id}:gram-balance:{digest}:escrow",
+                    event_data={
+                        "provider": "internal_gram_balance",
+                        "currency": "TON",
+                        "display_currency": "GRAM",
+                        "amount": format(amount, "f"),
+                        "buyer_telegram_id": buyer_id,
+                        "treasury": treasury,
+                        "ledger_transaction_id": ledger["id"],
+                    },
+                    now=now,
+                )
+                conn.commit()
+            except (PaymentConflict, PaymentStateError) as exc:
+                conn.rollback()
+                raise HTTPException(status_code=409, detail=str(exc)) from exc
+            except Exception as exc:
+                conn.rollback()
+                raise HTTPException(status_code=503, detail="GRAM checkout could not be committed safely") from exc
+
+        return {
+            "deal_id": deal_id,
+            "status": "paid",
+            "currency": "GRAM",
+            "amount": format(amount, "f"),
+            "ledger_transaction_id": ledger["id"],
+            "idempotent_replay": bool(ledger.get("idempotent_replay")),
+        }
+
     @router.get("/offers")
     async def list_offers(
         status: str = Query(default="all", pattern="^(pending|accepted|declined|withdrawn|all)$"),
@@ -928,15 +1333,24 @@ def create_marketplace_offers_router(
                 if row["currency"] != row["order_currency"]:
                     conn.rollback()
                     raise HTTPException(status_code=409, detail="Offer currency no longer matches the listing")
-                if not _test_unverified_assets_allowed():
-                    asset = conn.execute(
-                        """SELECT id FROM verified_assets
-                           WHERE id = ? AND owner_telegram_id = ? AND status = 'verified'""",
-                        (row["order_asset_id"], row["order_owner_id"]),
-                    ).fetchone()
-                    if asset is None:
-                        conn.rollback()
-                        raise HTTPException(status_code=409, detail="The listing no longer has a verified owner asset")
+                asset_source = conn.execute(
+                    """SELECT source FROM verified_assets
+                       WHERE id=? AND owner_telegram_id=? AND status='verified'""",
+                    (row["order_asset_id"], row["order_owner_id"]),
+                ).fetchone()
+                if asset_source is None and not _test_unverified_assets_allowed():
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="The listing no longer has a verified owner asset")
+                if (
+                    asset_source is not None
+                    and asset_source["source"] == "ton_nft"
+                    and not marketplace_module._test_ton_owner_recheck_skipped()
+                ):
+                    conn.rollback()
+                    raise HTTPException(
+                        status_code=409,
+                        detail="This offer cannot be accepted until the TON NFT is verified inside the Getgems V4R1 escrow contract",
+                    )
                 open_deal = conn.execute(
                     """SELECT id FROM marketplace_deals
                        WHERE order_id = ? AND status NOT IN ('cancelled', 'expired', 'completed')""",
@@ -1278,9 +1692,12 @@ def create_marketplace_offers_router(
             begin_write(conn, f"deal:{deal_id}")
             deal = conn.execute(
                 select_for_update(conn, """SELECT d.*, o.status AS listing_status, o.currency AS listing_currency,
-                    o.asset_id AS listing_asset_id
+                    o.asset_id AS listing_asset_id, a.source AS asset_source,
+                    a.asset_type AS asset_type, a.status AS asset_status,
+                    a.owner_telegram_id AS asset_owner_id
                     FROM marketplace_deals d
                     JOIN marketplace_orders o ON o.id = d.order_id
+                    LEFT JOIN verified_assets a ON a.id = o.asset_id
                     WHERE d.id = ?"""),
                 (deal_id,),
             ).fetchone()
@@ -1300,14 +1717,29 @@ def create_marketplace_offers_router(
                 conn.rollback()
                 raise HTTPException(status_code=409, detail="Telegram Stars amount must be a positive whole number")
             if not _test_unverified_assets_allowed():
-                verified = conn.execute(
-                    """SELECT 1 FROM verified_assets
-                       WHERE id = ? AND owner_telegram_id = ? AND status = 'verified'""",
-                    (deal["listing_asset_id"], deal["listing_owner_id"]),
-                ).fetchone()
-                if verified is None:
+                if (
+                    deal["asset_source"] != "telegram_gift"
+                    or deal["asset_type"] != "gift"
+                    or deal["asset_status"] != "verified"
+                    or str(deal["asset_owner_id"]) != str(deal["listing_owner_id"])
+                ):
                     conn.rollback()
-                    raise HTTPException(status_code=409, detail="The seller asset is not currently verified")
+                    raise HTTPException(status_code=409, detail="Telegram Stars checkout currently supports only verified Telegram Business gifts")
+                gift_ref = conn.execute(
+                    """SELECT r.owned_gift_id
+                       FROM telegram_business_gift_refs r
+                       JOIN telegram_business_connections c
+                         ON c.telegram_id=r.owner_telegram_id
+                        AND c.business_connection_id=r.business_connection_id
+                       WHERE r.asset_id=? AND r.owner_telegram_id=?
+                         AND c.is_enabled=TRUE
+                         AND c.can_transfer_and_upgrade_gifts=TRUE
+                       LIMIT 1""",
+                    (deal["listing_asset_id"], str(deal["listing_owner_id"])),
+                ).fetchone()
+                if gift_ref is None or not str(gift_ref["owned_gift_id"] or "").strip():
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Seller Telegram Business gift transfer permission is not verified")
             if deal["status"] == "payment_not_enabled":
                 transition_deal_status(
                     conn,
@@ -2059,7 +2491,7 @@ def create_marketplace_offers_router(
 
         now = int(time.time())
         with _db() as conn:
-            begin_write(conn, f"deal:{deal_id}")
+            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{expected_treasury}")
             deal = conn.execute(
                 select_for_update(conn, """SELECT * FROM marketplace_deals WHERE id=?"""),
                 (deal_id,),
@@ -2112,22 +2544,54 @@ def create_marketplace_offers_router(
                    ORDER BY created_at DESC LIMIT 1""",
                 (deal_id,),
             ).fetchone()
-            if seller_wallet is None or len(payable) != 1 or credit_event is None or intent is None:
+            funding_events = conn.execute(
+                """SELECT event_data,created_at FROM marketplace_escrow_events
+                   WHERE deal_id=? AND event_type='escrow_funded'
+                   ORDER BY created_at DESC LIMIT 2""",
+                (deal_id,),
+            ).fetchall()
+            if seller_wallet is None or len(payable) != 1 or credit_event is None or len(funding_events) != 1:
                 conn.rollback()
-                raise HTTPException(status_code=409, detail="A confirmed payment, single seller payable, credit event and active verified seller wallet are required")
-            metadata = json.loads(intent["metadata_json"] or "{}")
-            try:
-                paid_treasury = normalise_ton_address(str(metadata.get("treasury") or ""))
-                configured_treasury = normalise_ton_address(expected_treasury)
-                seller_raw = normalise_ton_address(str(seller_wallet["address"]))
-                payable_amount = Decimal(str(payable[0]["amount"]))
-                paid_amount = Decimal(str(intent["amount"]))
-            except Exception as exc:
+                raise HTTPException(status_code=409, detail="A single verified seller payable, escrow funding event, seller-credit event and active seller wallet are required")
+            payable_amount = Decimal(str(payable[0]["amount"]))
+            funding_data = json.loads(funding_events[0]["event_data"] or "{}")
+            if not payable_amount.is_finite() or payable_amount <= 0:
                 conn.rollback()
-                raise HTTPException(status_code=409, detail="Payment treasury, seller wallet or ledger amount is invalid") from exc
-            if paid_treasury != configured_treasury or payable_amount <= 0 or payable_amount != paid_amount:
+                raise HTTPException(status_code=409, detail="Seller payable amount is invalid")
+            if funding_data.get("provider") == "ton":
+                if intent is None or funding_data.get("payment_intent_id") != str(intent["id"]):
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="A matching confirmed TON payment is required before seller payout")
+                metadata = json.loads(intent["metadata_json"] or "{}")
+                try:
+                    paid_treasury = normalise_ton_address(str(metadata.get("treasury") or ""))
+                    configured_treasury = normalise_ton_address(expected_treasury)
+                    seller_raw = normalise_ton_address(str(seller_wallet["address"]))
+                    paid_amount = Decimal(str(intent["amount"]))
+                except Exception as exc:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Payment treasury, seller wallet or ledger amount is invalid") from exc
+                if paid_treasury != configured_treasury or payable_amount != paid_amount:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Seller payable does not match the confirmed TON payment to this treasury")
+            elif funding_data.get("provider") == "internal_gram_balance":
+                if intent is not None:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Internal GRAM escrow must not also have a confirmed external TON payment")
+                try:
+                    funding = _verified_internal_gram_escrow_funding(
+                        conn, deal_id=deal_id, expected_treasury=expected_treasury,
+                    )
+                    seller_raw = normalise_ton_address(str(seller_wallet["address"]))
+                except Exception as exc:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Internal GRAM escrow or treasury backing could not be verified") from exc
+                if funding["amount"] != payable_amount:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Seller payable does not match the internally funded GRAM escrow")
+            else:
                 conn.rollback()
-                raise HTTPException(status_code=409, detail="Seller payable does not match the confirmed GRAM payment to this treasury")
+                raise HTTPException(status_code=409, detail="Unsupported escrow funding source; seller payout is blocked")
             if conn.execute(
                 "SELECT 1 FROM marketplace_ledger_transactions WHERE reference_type='withdrawal' AND reference_id=? LIMIT 1",
                 (deal_id,),
@@ -2157,7 +2621,7 @@ def create_marketplace_offers_router(
         # Reserve this deal for one expiring multisig proposal. This closes the
         # race where two signers prepare duplicate orders for the same payable.
         with _db() as conn:
-            begin_write(conn, f"deal:{deal_id}")
+            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{expected_treasury}")
             locked_deal = conn.execute(
                 select_for_update(conn, "SELECT status FROM marketplace_deals WHERE id=?"),
                 (deal_id,),
@@ -2165,6 +2629,17 @@ def create_marketplace_offers_router(
             if locked_deal is None or locked_deal["status"] != "completed":
                 conn.rollback()
                 raise HTTPException(status_code=409, detail="Deal state changed while preparing the payout")
+            if funding_data.get("provider") == "internal_gram_balance":
+                try:
+                    funding = _verified_internal_gram_escrow_funding(
+                        conn, deal_id=deal_id, expected_treasury=expected_treasury,
+                    )
+                except Exception as exc:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Treasury liquidity changed while preparing the GRAM payout") from exc
+                if funding["amount"] != payable_amount:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Internal GRAM funding changed while preparing the payout")
             if conn.execute(
                 "SELECT 1 FROM marketplace_escrow_events WHERE deal_id=? AND event_type='payout_released' LIMIT 1",
                 (deal_id,),
@@ -2269,14 +2744,17 @@ def create_marketplace_offers_router(
             raise HTTPException(status_code=503, detail="Manual 2-of-3 TON multisig custody policy must be acknowledged")
         token = os.getenv("TONAPI_TOKEN", "").strip()
         treasury = os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip()
-        if not token or not treasury:
-            raise HTTPException(status_code=503, detail="TON payout verification or treasury is not configured")
+        expected_treasury = os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip()
+        if not token or not treasury or not expected_treasury:
+            raise HTTPException(status_code=503, detail="TON payout verification or pinned treasury is not configured")
         try:
             treasury_raw = normalise_ton_address(treasury)
+            if normalise_ton_address(expected_treasury) != treasury_raw:
+                raise ValueError("Configured treasury does not match the pinned multisig address")
         except Exception as exc:
             raise HTTPException(status_code=503, detail="Configured TON treasury address is invalid") from exc
         with _db() as conn:
-            begin_write(conn, f"deal:{deal_id}")
+            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{expected_treasury}")
             deal = conn.execute(
                 select_for_update(conn, "SELECT * FROM marketplace_deals WHERE id=?"),
                 (deal_id,),
@@ -2306,18 +2784,48 @@ def create_marketplace_offers_router(
                    ORDER BY created_at DESC LIMIT 1""",
                 (deal_id,),
             ).fetchone()
-            if payment_intent is None or not payment_intent["provider_reference"]:
+            funding_events = conn.execute(
+                """SELECT event_data,created_at FROM marketplace_escrow_events
+                   WHERE deal_id=? AND event_type='escrow_funded'
+                   ORDER BY created_at DESC LIMIT 2""",
+                (deal_id,),
+            ).fetchall()
+            if len(funding_events) != 1:
                 conn.rollback()
-                raise HTTPException(status_code=409, detail="A confirmed TON payment intent is required before seller payout")
-            payment_metadata = json.loads(payment_intent["metadata_json"] or "{}")
-            try:
-                payment_treasury = normalise_ton_address(str(payment_metadata.get("treasury") or ""))
-            except Exception as exc:
+                raise HTTPException(status_code=409, detail="Exactly one verified escrow funding event is required before payout")
+            funding_data = json.loads(funding_events[0]["event_data"] or "{}")
+            funding_source = str(funding_data.get("provider") or "")
+            if funding_source == "ton":
+                if payment_intent is None or not payment_intent["provider_reference"]:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="A confirmed TON payment intent is required before seller payout")
+                payment_metadata = json.loads(payment_intent["metadata_json"] or "{}")
+                try:
+                    payment_treasury = normalise_ton_address(str(payment_metadata.get("treasury") or ""))
+                    payment_amount = Decimal(str(payment_intent["amount"]))
+                except Exception as exc:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Original TON payment treasury or amount is invalid") from exc
+                if payment_treasury != treasury_raw or payment_amount <= 0 or funding_data.get("payment_intent_id") != str(payment_intent["id"]):
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Configured payout treasury does not match the original TON escrow funding")
+                payment_intent_id = str(payment_intent["id"])
+            elif funding_source == "internal_gram_balance":
+                if payment_intent is not None:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Internal GRAM escrow must not also have a confirmed external TON payment")
+                try:
+                    funding = _verified_internal_gram_escrow_funding(
+                        conn, deal_id=deal_id, expected_treasury=expected_treasury,
+                    )
+                    payment_amount = funding["amount"]
+                except Exception as exc:
+                    conn.rollback()
+                    raise HTTPException(status_code=409, detail="Internal GRAM escrow or treasury backing could not be verified") from exc
+                payment_intent_id = None
+            else:
                 conn.rollback()
-                raise HTTPException(status_code=409, detail="Original TON payment treasury is missing or invalid") from exc
-            if payment_treasury != treasury_raw or Decimal(str(payment_intent["amount"])) <= 0:
-                conn.rollback()
-                raise HTTPException(status_code=409, detail="Configured payout treasury does not match the original TON payment treasury")
+                raise HTTPException(status_code=409, detail="Unsupported escrow funding source; seller payout is blocked")
             seller_wallet = conn.execute(
                 """SELECT address FROM verified_wallets
                    WHERE telegram_id=? AND network='-239' AND revoked_at IS NULL
@@ -2342,13 +2850,12 @@ def create_marketplace_offers_router(
             ).fetchone()
             if seller_wallet is None or len(payable) != 1 or payable_event is None:
                 conn.rollback()
-                raise HTTPException(status_code=409, detail="A single recorded TON seller payable, its release timestamp and an active verified seller wallet are required")
+                raise HTTPException(status_code=409, detail="A single recorded seller payable, seller-credit event and active verified seller wallet are required")
             payable_amount = str(payable[0]["amount"])
-            payment_intent_id = str(payment_intent["id"])
             payout_eligible_after = int(payable_event["created_at"])
-            if Decimal(payable_amount) != Decimal(str(payment_intent["amount"])):
+            if Decimal(payable_amount) != payment_amount:
                 conn.rollback()
-                raise HTTPException(status_code=409, detail="Seller payable does not match the confirmed TON payment amount")
+                raise HTTPException(status_code=409, detail="Seller payable does not match the verified escrow funding amount")
             if conn.execute(
                 "SELECT 1 FROM marketplace_ledger_transactions WHERE reference_type='withdrawal' AND reference_id=? LIMIT 1",
                 (deal_id,),
@@ -2428,6 +2935,19 @@ def create_marketplace_offers_router(
                     break
             if not paid:
                 raise HTTPException(status_code=409, detail="TON transaction does not contain the exact payout to the verified seller wallet")
+            network_fee_nano = 0
+            network_fee_amount = Decimal("0")
+            if funding_source == "internal_gram_balance":
+                try:
+                    raw_fee = transaction.get("total_fees")
+                    if isinstance(raw_fee, bool):
+                        raise ValueError("Invalid TON fee value")
+                    network_fee_nano = int(raw_fee)
+                    if network_fee_nano <= 0 or network_fee_nano > 1_000_000_000:
+                        raise ValueError("TON payout network fee is outside the supported reconciliation range")
+                    network_fee_amount = Decimal(network_fee_nano) / Decimal(1_000_000_000)
+                except Exception as exc:
+                    raise HTTPException(status_code=503, detail="TONAPI did not provide a valid total_fees value; payout ledger reconciliation is blocked") from exc
         except HTTPException:
             raise
         except Exception as exc:
@@ -2435,7 +2955,7 @@ def create_marketplace_offers_router(
 
         now = int(time.time())
         with _db() as conn:
-            begin_write(conn, f"deal:{deal_id}")
+            begin_write(conn, f"deal:{deal_id}", f"gram-treasury-liquidity:{expected_treasury}")
             locked = conn.execute(
                 select_for_update(conn, "SELECT * FROM marketplace_deals WHERE id=?"),
                 (deal_id,),
@@ -2479,14 +2999,20 @@ def create_marketplace_offers_router(
                 payout_event_hash = hashlib.sha256(
                     f"{deal_id}:{payload.transaction_hash}:{seller_raw}:{expected_nano}".encode("utf-8")
                 ).hexdigest()
-                record_payment_event(
-                    conn,
-                    provider="ton",
-                    provider_event_id=payload.transaction_hash,
-                    payment_intent_id=payment_intent_id,
-                    event_type="seller_payout_confirmed",
-                    payload_hash=payout_event_hash,
-                    now=now,
+                if payment_intent_id is not None:
+                    record_payment_event(
+                        conn,
+                        provider="ton",
+                        provider_event_id=payload.transaction_hash,
+                        payment_intent_id=payment_intent_id,
+                        event_type="seller_payout_confirmed",
+                        payload_hash=payout_event_hash,
+                        now=now,
+                    )
+                payout_credit_account = (
+                    ("external_chain", f"mainnet:{funding_data['treasury']}")
+                    if funding_source == "internal_gram_balance"
+                    else ("ton_treasury_clearing", treasury_raw)
                 )
                 ledger = post_ledger_transaction(
                     conn,
@@ -2495,11 +3021,25 @@ def create_marketplace_offers_router(
                     reference_id=deal_id,
                     currency="TON",
                     debit_account=("seller_payable", str(locked["listing_owner_id"])),
-                    credit_account=("ton_treasury_clearing", treasury_raw),
+                    credit_account=payout_credit_account,
                     debit_amount=payable_amount,
                     credit_amount=payable_amount,
                     now=now,
                 )
+                fee_ledger = None
+                if funding_source == "internal_gram_balance":
+                    fee_ledger = post_ledger_transaction(
+                        conn,
+                        idempotency_key=f"ton-seller-payout-fee:{payload.transaction_hash}",
+                        reference_type="fee",
+                        reference_id=deal_id,
+                        currency="TON",
+                        debit_account=("network_fee_expense", deal_id),
+                        credit_account=payout_credit_account,
+                        debit_amount=network_fee_amount,
+                        credit_amount=network_fee_amount,
+                        now=now,
+                    )
                 append_escrow_event(
                     conn,
                     deal_id=deal_id,
@@ -2508,16 +3048,24 @@ def create_marketplace_offers_router(
                     event_key=f"{deal_id}:ton-payout:{payload.transaction_hash}",
                     event_data={
                         "provider": "ton",
+                        "funding_source": funding_source,
                         "provider_reference": payload.transaction_hash,
                         "seller_telegram_id": str(locked["listing_owner_id"]),
                         "seller_wallet": seller_raw,
                         "ledger_transaction_id": ledger["id"],
                         "currency": "TON",
                         "amount": payable_amount,
+                        "network_fee_nano": str(network_fee_nano),
+                        "network_fee_gram": format(network_fee_amount, "f"),
+                        "network_fee_ledger_transaction_id": fee_ledger["id"] if fee_ledger else None,
                         "settlement_status": "paid",
                         "custody_mode": "manual_multisig_2_of_3",
                     },
                     now=now,
+                )
+                conn.execute(
+                    "DELETE FROM marketplace_multisig_payout_reservations WHERE deal_id=?",
+                    (deal_id,),
                 )
             except PaymentConflict as exc:
                 conn.rollback()
@@ -2526,8 +3074,9 @@ def create_marketplace_offers_router(
         return {
             "deal_id": deal_id,
             "payout_status": "paid",
-            "currency": "TON",
+            "currency": "GRAM",
             "amount": payable_amount,
+            "network_fee": format(network_fee_amount, "f"),
             "transaction_hash": payload.transaction_hash,
             "idempotent_replay": False,
         }
@@ -3702,26 +4251,11 @@ def create_marketplace_offers_router(
             "asset_source": row["asset_source"],
             "created_at": row["created_at"],
             "reservation_active": row["status"] not in {"cancelled", "expired", "completed"},
-            "payments_enabled": (
-                (
-                    row["currency"] == "XTR"
-                    and os.getenv("HASSLE_STARS_CHECKOUT_ENABLED", "0") == "1"
-                    and os.getenv("HASSLE_STARS_CUSTODY_ACKNOWLEDGED", "0") == "1"
-                    and os.getenv("HASSLE_STARS_PAYOUT_MODE", "") == "internal_xtr_credit"
-                    and bool(os.getenv("BOT_TOKEN", "").strip())
-                    and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
-                )
-                or (
-                    row["currency"] == "TON"
-                    and os.getenv("HASSLE_TON_CHECKOUT_ENABLED", "0") == "1"
-                    and os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") == "1"
-                    and os.getenv("HASSLE_TON_PAYOUT_MODE", "") == "manual_multisig_2_of_3"
-                    and bool(os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip())
-                    and bool(os.getenv("TONAPI_TOKEN", "").strip())
-                    and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
-                    and row["asset_source"] == "ton_nft"
-                    and row["asset_status"] == "verified"
-                )
+            "payments_enabled": _checkout_enabled_for_order(
+                row["currency"], row["asset_source"], row["asset_status"],
+            ),
+            "gram_balance_checkout_enabled": _gram_balance_checkout_enabled_for_order(
+                row["currency"], row["asset_source"], row["asset_status"],
             ),
             "delivery_completed": row["status"] == "completed",
         } for row in rows]

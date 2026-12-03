@@ -9,14 +9,14 @@
   import HassleSplash from './lib/HassleSplash.svelte';
   import LegalCenter from './lib/LegalCenter.svelte';
 
-  type VerifiedAsset = { id:string; source:string; external_asset_id:string; title:string; asset_type:'gift'|'username'|'number'; image_url:string; verified_at:number; active_listing_id:string|null; traits_json?:string };
+  type VerifiedAsset = { id:string; source:string; external_asset_id:string; title:string; asset_type:'gift'|'username'|'number'|'collectible'; image_url:string; verified_at:number; active_listing_id:string|null; traits_json?:string };
   type MarketplaceOrder = {
-    id: string; external_asset_id?: string | null; collection?: string | null; kind: 'listing' | 'buy-order'; title: string; asset_id?: string | null; image_url?: string; asset_type?: 'gift' | 'username' | 'number' | null;
+    id: string; external_asset_id?: string | null; collection?: string | null; kind: 'listing' | 'buy-order'; title: string; asset_id?: string | null; image_url?: string; asset_type?: 'gift' | 'username' | 'number' | 'collectible' | null;
     price: string | number; currency: 'TON' | 'XTR'; status: 'active' | 'matched' | 'cancelled';
     createdAt: number; updatedAt: number; owner: string; isMine: boolean; note?: string; seller_profile_id?: string | null; asset_traits_json?: string; buy_now_enabled?: boolean; events?: {type:string;createdAt:number}[];
   };
   type MarketplaceOffer = { id:string; order_id:string; sender_name:string; amount:string; currency:'TON'|'XTR'; note:string; status:'pending'|'accepted'|'declined'|'withdrawn'; created_at:number; is_mine:boolean; order_title:string; order_owner_id:string; order_owner_name:string; order_status:string; order_kind:'listing'|'buy-order' };
-  type MarketplaceDeal = { id:string; order_id:string; offer_id:string; is_seller:boolean; order_title:string; agreed_amount:string; currency:'TON'|'XTR'; status:'payment_not_enabled'|'awaiting_payment'|'payment_pending'|'paid'|'delivery_pending'|'completed'|'disputed'|'cancelled'|'expired'; order_status:string; created_at:number; reservation_active:boolean; payments_enabled:boolean; delivery_completed:boolean; asset_source?:string|null };
+  type MarketplaceDeal = { id:string; order_id:string; offer_id:string; is_seller:boolean; order_title:string; agreed_amount:string; currency:'TON'|'XTR'; status:'payment_not_enabled'|'awaiting_payment'|'payment_pending'|'paid'|'delivery_pending'|'completed'|'disputed'|'cancelled'|'expired'; order_status:string; created_at:number; reservation_active:boolean; payments_enabled:boolean; gram_balance_checkout_enabled?:boolean; delivery_completed:boolean; asset_source?:string|null };
   
   type DealTimelineEvent = {id:string;actor_user_id:string;type:string;data:Record<string,unknown>;created_at:number};
   type MultisigProposalRequest = {
@@ -49,7 +49,7 @@
     collections: MarketCollectionStat[];
   };
   type View = 'orders' | 'auctions' | 'offers' | 'create' | 'favorites' | 'profile' | 'seller';
-  type AssetTypeFilter = 'all' | 'gift' | 'username' | 'number';
+  type AssetTypeFilter = 'all' | 'gift' | 'username' | 'number' | 'collectible';
 
   const API = (import.meta.env.VITE_API_BASE_URL || window.API_BASE || 'https://hassle-nft-market.up.railway.app').replace(/\/$/, '');
   let lang = $state<'ru' | 'en'>('ru');
@@ -89,7 +89,7 @@
   let marketSearch = $state('');
   let marketplaceLoading = $state(true);
   let marketError = $state('');
-  let createAssetType = $state<'gift'|'username'|'number'>('gift');
+  let createAssetType = $state<'gift'|'username'|'number'|'collectible'>('gift');
   let assetTypeFilter = $state<AssetTypeFilter>('all');
   let marketSort = $state<'recent'|'price-low'|'price-high'|'id-low'|'id-high'>('recent');
   let marketCollectionSearch = $state('');
@@ -159,6 +159,7 @@
   let offerActionBusy = $state('');
   let buyNowBusy = $state('');
   let starsCheckoutBusy = $state('');
+  let gramBalanceCheckoutBusy = $state('');
   let tonDeliveryRequest = $state<{dealId:string;sellerWallet:string;transaction:{validUntil:number;network:string;messages:Array<{address:string;amount:string;payload?:string}>}}|null>(null);
   let tonPaymentRequest = $state<{ dealId:string; buyerWallet:string; transaction:{ validUntil:number; network:string; messages:Array<{ address:string; amount:string; payload?:string }> } } | null>(null);
   let tonDeliveryBusy = $state('');
@@ -215,6 +216,8 @@
   let adminGramWithdrawals = $state<Array<Record<string,unknown>>>([]);
   let treasuryPayoutDealId = $state('');
   let treasuryPayoutBusy = $state(false);
+  let treasuryPayoutTxHash = $state('');
+  let treasuryPayoutConfirmBusy = $state(false);
   let treasuryPreparedPayout = $state<Record<string,any> | null>(null);
   let treasuryWithdrawalProposalId = $state('');
   let treasuryWithdrawalApprovalId = $state('');
@@ -352,7 +355,7 @@
   function assetTypeOf(order: MarketplaceOrder): AssetTypeFilter | 'unknown' {
     // Never infer an asset category from a display title. Only server-owned
     // metadata supplied by the verified asset import pipeline is authoritative.
-    return order.asset_type === 'gift' || order.asset_type === 'username' || order.asset_type === 'number'
+    return order.asset_type === 'gift' || order.asset_type === 'username' || order.asset_type === 'number' || order.asset_type === 'collectible'
       ? order.asset_type
       : 'unknown';
   }
@@ -360,6 +363,7 @@
     return type === 'number' ? (lang === 'ru' ? 'Номер 888' : 'Anonymous number')
       : type === 'username' ? 'Username'
       : type === 'gift' ? (lang === 'ru' ? 'NFT-подарок' : 'NFT Gift')
+      : type === 'collectible' ? (lang === 'ru' ? 'Обычный NFT' : 'Collectible NFT')
       : (lang === 'ru' ? 'Все активы' : 'All assets');
   }
   function haptic(kind: 'light'|'medium'|'success'|'error' = 'light') {
@@ -1278,6 +1282,31 @@
     }
   }
 
+  async function startGramBalanceCheckout(dealId: string) {
+    if (!dealId || gramBalanceCheckoutBusy) return;
+    gramBalanceCheckoutBusy = dealId;
+    try {
+      const data = await request('/api/marketplace/deals/' + encodeURIComponent(dealId) + '/gram-balance-checkout', undefined, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ idempotency_key: 'gram-balance:' + dealId }),
+      });
+      if (data.status !== 'paid') throw new Error(lang === 'ru' ? 'Оплата ещё не подтверждена.' : 'Payment has not been confirmed.');
+      notice = lang === 'ru'
+        ? 'Оплата списана с внутреннего GRAM-баланса и помещена в эскроу. Теперь продавец может передать актив.'
+        : 'Payment was debited from your internal GRAM balance and placed in escrow. The seller can now deliver the asset.';
+      await Promise.all([loadOffersAndDeals(), loadGramBalance()]);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      notice = /insufficient available gram balance/i.test(message)
+        ? (lang === 'ru' ? 'Недостаточно GRAM на внутреннем балансе. Сначала пополни его в профиле.' : 'Insufficient GRAM balance. Deposit GRAM from your profile first.')
+        : message;
+      await Promise.all([loadOffersAndDeals(), loadGramBalance()]);
+    } finally {
+      gramBalanceCheckoutBusy = '';
+    }
+  }
+
   async function startTonCheckout(dealId: string) {
     if (!dealId || tonDeliveryBusy) return;
     tonDeliveryBusy = dealId;
@@ -1765,6 +1794,37 @@
     }
   }
 
+  async function confirmGramSellerPayout() {
+    const dealId = treasuryPayoutDealId.trim();
+    const transactionHash = treasuryPayoutTxHash.trim().replace(/^0x/i, '').toLowerCase();
+    if (!isAdmin || !adminPermissions.includes('treasury_read') || !dealId || treasuryPayoutConfirmBusy) return;
+    if (!/^[a-f0-9]{64}$/.test(transactionHash)) {
+      notice = lang === 'ru' ? 'Вставь полный 64-символьный хеш транзакции TON.' : 'Enter the full 64-character TON transaction hash.';
+      return;
+    }
+    treasuryPayoutConfirmBusy = true;
+    try {
+      const result = await request('/api/marketplace/admin/deals/' + encodeURIComponent(dealId) + '/execute-ton-seller-payout', undefined, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          transaction_hash: transactionHash,
+          idempotency_key: 'gram-seller-payout:' + dealId + ':' + transactionHash,
+        }),
+      });
+      notice = lang === 'ru'
+        ? 'Выплата подтверждена в блокчейне. ' + String(result.amount || '') + ' GRAM отправлено продавцу.'
+        : 'Payout verified on-chain. ' + String(result.amount || '') + ' GRAM sent to the seller.';
+      treasuryPayoutTxHash = '';
+      treasuryPreparedPayout = null;
+      await loadAdminOverview();
+    } catch (error) {
+      notice = error instanceof Error ? error.message : String(error);
+    } finally {
+      treasuryPayoutConfirmBusy = false;
+    }
+  }
+
   async function prepareTreasuryOrderApproval(order: Record<string,unknown>) {
     if (!isAdmin || !adminPermissions.includes('treasury_read') || !walletConnected || !walletAddress || treasuryApprovalBusy !== null) {
       notice = lang === 'ru' ? 'Подключи проверенный кошелёк одного из трёх подписантов.' : 'Connect a verified wallet belonging to one of the three signers.';
@@ -2157,15 +2217,15 @@
       {:else}<div class="state-panel">{lang==='ru'?'Профиль не найден.':'Seller profile not found.'}</div>{/if}
     {:else if view==='orders'}
       <section class="market-overview catalog-first" id="asset-feed" transition:fly={{ y: 9, duration: 190, opacity: 0 }}>
-        <div class="market-heading-row catalog-heading"><div><div class="eyebrow">HASSLE NFT MARKET</div><h2>{lang==='ru'?'Каталог NFT-подарков':'NFT Gift Catalogue'}</h2></div><button class="refresh-button" type="button" onclick={startBuyRequest}>{lang==='ru'?'＋ Хочу купить':'＋ Post buy request'}</button></div>
+        <div class="market-heading-row catalog-heading"><div><div class="eyebrow">HASSLE NFT MARKET</div><h2>{lang==='ru'?'Маркетплейс NFT':'NFT Marketplace'}</h2></div><button class="refresh-button" type="button" onclick={startBuyRequest}>{lang==='ru'?'＋ Хочу купить':'＋ Post buy request'}</button></div>
         <div class="market-live-stats" aria-label={lang==='ru'?'Показатели маркетплейса':'Marketplace statistics'}>
           <div><span>{lang==='ru'?'Активные лоты':'Active listings'}</span><strong>{marketplaceStats.active_listings.toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong></div>
           <div><span>{lang==='ru'?'Заявки на покупку':'Buy requests'}</span><strong>{marketplaceStats.active_buy_requests.toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong></div>
           <div><span>{lang==='ru'?'Сделки закрыты':'Matched deals'}</span><strong>{marketplaceStats.matched_orders.toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong></div>
         </div>
-        <div class="market-category-rail" aria-label={lang==='ru'?'Категории':'Categories'}><button class:chosen={assetTypeFilter==='all'} onclick={()=>assetTypeFilter='all'}>{lang==='ru'?'Все':'All'}</button><button class:chosen={assetTypeFilter==='gift'} onclick={()=>assetTypeFilter='gift'}>{lang==='ru'?'Подарки':'Gifts'}</button><button class:chosen={assetTypeFilter==='username'} onclick={()=>assetTypeFilter='username'}>Username</button><button class:chosen={assetTypeFilter==='number'} onclick={()=>assetTypeFilter='number'}>+888</button></div>
+        <div class="market-category-rail" aria-label={lang==='ru'?'Категории':'Categories'}><button class:chosen={assetTypeFilter==='all'} onclick={()=>assetTypeFilter='all'}>{lang==='ru'?'Все':'All'}</button><button class:chosen={assetTypeFilter==='gift'} onclick={()=>assetTypeFilter='gift'}>{lang==='ru'?'Подарки':'Gifts'}</button><button class:chosen={assetTypeFilter==='username'} onclick={()=>assetTypeFilter='username'}>Username</button><button class:chosen={assetTypeFilter==='number'} onclick={()=>assetTypeFilter='number'}>+888</button><button class:chosen={assetTypeFilter==='collectible'} onclick={()=>assetTypeFilter='collectible'}>{lang==='ru'?'NFT':'Collectibles'}</button></div>
         <div class="market-toolbar">
-          <label class="market-search market-search-primary"><span class="market-search-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></span><input type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" bind:value={marketSearch} placeholder={lang==='ru'?'Поиск подарка, username или номера':'Search gifts, usernames or numbers'} aria-label={lang==='ru'?'Поиск активов':'Search assets'}/></label>
+          <label class="market-search market-search-primary"><span class="market-search-icon"><svg viewBox="0 0 24 24" fill="none"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.5 4.5"/></svg></span><input type="search" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" bind:value={marketSearch} placeholder={lang==='ru'?'Поиск NFT, подарка, username или номера':'Search NFTs, gifts, usernames or numbers'} aria-label={lang==='ru'?'Поиск активов':'Search assets'}/></label>
           <button class="filter-open-button" type="button" onclick={()=>showFilterSheet=true}><span class="filter-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M7 12h10M10 17h4"/></svg></span>{lang==='ru'?'Фильтры':'Filters'}{#if hasMarketFilters}<i>•</i>{/if}</button>
         </div>
         {#if showFilterSheet}
@@ -2174,7 +2234,7 @@
               <button class="modal-close" type="button" onclick={()=>showFilterSheet=false} aria-label={lang==='ru'?'Закрыть':'Close'}>×</button>
               <div class="eyebrow">HASSLE NFT · DISCOVERY</div><h2 id="market-filter-title">{lang==='ru'?'Фильтры каталога':'Marketplace filters'}</h2>
               <div class="filter-sheet-grid compact-filter-grid">
-                <label>{lang==='ru'?'Тип':'Type'}<select class="form-input" bind:value={assetTypeFilter}><option value="all">{lang==='ru'?'Все':'All'}</option><option value="gift">{lang==='ru'?'Подарки':'Gifts'}</option><option value="username">Username</option><option value="number">+888</option></select></label>
+                <label>{lang==='ru'?'Тип':'Type'}<select class="form-input" bind:value={assetTypeFilter}><option value="all">{lang==='ru'?'Все':'All'}</option><option value="gift">{lang==='ru'?'Подарки':'Gifts'}</option><option value="username">Username</option><option value="number">+888</option><option value="collectible">{lang==='ru'?'Обычный NFT':'Collectible NFT'}</option></select></label>
                 <label>{lang==='ru'?'Валюта':'Currency'}<select class="form-input" bind:value={marketCurrency}><option value="all">{lang==='ru'?'Любая':'Any'}</option><option value="TON">GRAM</option><option value="XTR">Stars</option></select></label>
                 <label>{lang==='ru'?'Цена от':'Min price'}<input class="form-input" type="number" min="0" step="any" bind:value={marketMinPrice} disabled={marketCurrency==='all'} placeholder="0" inputmode="decimal"/></label>
                 <label>{lang==='ru'?'Цена до':'Max price'}<input class="form-input" type="number" min="0" step="any" bind:value={marketMaxPrice} disabled={marketCurrency==='all'} placeholder="∞" inputmode="decimal"/></label>
@@ -2407,7 +2467,8 @@
                   {#if deal.status==='paid' || deal.status==='delivery_pending'}<button type="button" onclick={()=>openDealDispute(deal.id)} disabled={disputeBusy===deal.id}>{lang==='ru'?'Спор':'Dispute'}</button>{/if}
                   {#if (deal.status==='paid' || deal.status==='delivery_pending') && deal.is_seller && deal.asset_source==='telegram_gift'}<button type="button" onclick={()=>transferTelegramBusinessGift(deal.id)} disabled={businessGiftDeliveryBusy===deal.id}>{lang==='ru'?'Передать подарок':'Transfer gift'}</button>{/if}
                   {#if deal.status==='paid' && deal.is_seller && deal.asset_source==='ton_nft'}<button type="button" onclick={()=>prepareTonNftDelivery(deal.id)} disabled={tonDeliveryBusy===deal.id}>{lang==='ru'?'Подготовить передачу':'Prepare transfer'}</button>{:else if deal.status==='delivery_pending' && !deal.is_seller && deal.asset_source==='ton_nft'}<button type="button" onclick={()=>verifyTonNftDelivery(deal.id)} disabled={tonDeliveryBusy===deal.id}>{lang==='ru'?'Проверить блокчейн':'Verify on-chain status'}</button>{/if}
-                  {#if deal.status==='payment_not_enabled' && !deal.is_seller && deal.payments_enabled && deal.currency==='TON'}<button type="button" onclick={()=>startTonCheckout(deal.id)} disabled={tonDeliveryBusy===deal.id}>{lang==='ru'?'Оплатить GRAM':'Pay GRAM'}</button>{/if}
+                  {#if deal.status==='payment_not_enabled' && !deal.is_seller && deal.gram_balance_checkout_enabled}<button type="button" onclick={()=>startGramBalanceCheckout(deal.id)} disabled={gramBalanceCheckoutBusy===deal.id}>{gramBalanceCheckoutBusy===deal.id?(lang==='ru'?'Списываем…':'Paying…'):(lang==='ru'?'Оплатить с баланса GRAM':'Pay from GRAM balance')}</button>{/if}
+                  {#if deal.status==='payment_not_enabled' && !deal.is_seller && deal.payments_enabled && deal.currency==='TON' && !deal.gram_balance_checkout_enabled}<button type="button" onclick={()=>startTonCheckout(deal.id)} disabled={tonDeliveryBusy===deal.id}>{lang==='ru'?'Оплатить GRAM кошельком':'Pay with GRAM wallet'}</button>{/if}
                   {#if deal.status==='payment_not_enabled' && !deal.is_seller && deal.payments_enabled && deal.currency==='XTR'}<button type="button" onclick={()=>startStarsCheckout(deal.id)} disabled={starsCheckoutBusy===deal.id}>{lang==='ru'?'Оплатить Stars':'Pay Stars'}</button>{/if}
                   {#if deal.status==='awaiting_payment' && !deal.is_seller && deal.payments_enabled && deal.currency==='TON'}<button type="button" onclick={()=>startTonCheckout(deal.id)} disabled={tonDeliveryBusy===deal.id}>{lang==='ru'?'Продолжить оплату':'Continue payment'}</button>{/if}
                   {#if deal.status==='awaiting_payment' && !deal.is_seller && deal.payments_enabled && deal.currency==='XTR'}<button type="button" onclick={()=>startStarsCheckout(deal.id)} disabled={starsCheckoutBusy===deal.id}>{lang==='ru'?'Создать счёт':'Create invoice'}</button>{/if}
@@ -2519,6 +2580,11 @@
                   <p>{lang==='ru'?'Запрос создания ордера можно отправить из кошелька подписанта. Выплата исполнится только после двух независимых подписей.':'The order proposal can be submitted from a signer wallet. The payout executes only after two independent approvals.'}</p>
                 </div>
               {/if}
+              <div class="state-panel">
+                <p>{lang==='ru'?'После двух подписей и исполнения ордера вставь хеш транзакции казначейства. Сервер проверит отправителя, адрес продавца и точную сумму, затем зафиксирует выплату.':'After both approvals and on-chain execution, paste the treasury transaction hash. The server verifies the sender, seller destination and exact amount before recording the payout.'}</p>
+                <input class="form-input" type="text" autocomplete="off" spellcheck="false" bind:value={treasuryPayoutTxHash} placeholder={lang==='ru'?'Хеш транзакции TON · 64 hex':'TON transaction hash · 64 hex'} aria-label={lang==='ru'?'Хеш транзакции выплаты':'Payout transaction hash'} />
+                <button class="match-button" type="button" onclick={confirmGramSellerPayout} disabled={treasuryPayoutConfirmBusy || !treasuryPayoutDealId.trim() || !/^[a-f0-9]{64}$/i.test(treasuryPayoutTxHash.trim().replace(/^0x/i,''))}>{treasuryPayoutConfirmBusy ? '…' : (lang==='ru'?'Проверить и подтвердить выплату':'Verify and confirm payout')}</button>
+              </div>
             </div>
             <div class="notification-heading"><h3>{lang==='ru'?'Последние ордера':'Recent orders'} · {adminTreasuryOrders.length}</h3></div>
             {#if adminTreasuryOrders.length === 0}
@@ -2691,7 +2757,8 @@
               {#if assetTypeOf(selectedAsset)==='username'}<span class="asset-at">@</span><strong>{selectedAsset.title.replace(/^@/,'')}</strong><small>TELEGRAM USERNAME</small>
               {:else if assetTypeOf(selectedAsset)==='number'}<span class="asset-number">{selectedAsset.title.replace(/[^0-9+]/g,'') || '888'}</span><small>ANONYMOUS NUMBER</small>
               {:else if assetTypeOf(selectedAsset)==='gift'}{#if assetPreviewUrl(selectedAsset)}<img class="asset-detail-gift-image" src={assetPreviewUrl(selectedAsset)} alt={selectedAsset.title} />{:else}<div class="asset-preview-placeholder"><span>PREVIEW</span><small>{lang==='ru'?'Изображение появится после импорта подарка':'Gift preview appears after verified import'}</small></div>{/if}
-               {:else}<div class="asset-preview-placeholder"><span>ASSET</span><small>{lang==='ru'?'Тип актива ещё не подтверждён':'Asset type is not verified yet'}</small></div>{/if}
+               {:else if assetPreviewUrl(selectedAsset)}<img class="asset-detail-gift-image" src={assetPreviewUrl(selectedAsset)} alt={selectedAsset.title} />
+               {:else}<div class="asset-preview-placeholder"><span>ASSET</span><small>{lang==='ru'?'Изображение актива недоступно':'Asset image unavailable'}</small></div>{/if}
             </div>
             <div class="eyebrow">HASSLE NFT · ASSET</div><h2 id="asset-detail-title">{selectedAsset.title}</h2>
             <div class="asset-detail-meta"><span>ID <b>#{selectedAsset.id}</b></span>{#if listingSerialNumber(selectedAsset)}<span>{lang==='ru'?'Номер':'Serial'} <b>#{listingSerialNumber(selectedAsset)}</b></span>{/if}<span>{lang==='ru'?'Продавец':'Seller'} <b>{selectedAsset.owner}</b></span></div>

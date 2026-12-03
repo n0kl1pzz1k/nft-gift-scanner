@@ -255,6 +255,18 @@ def test_postgres_runtime_smoke_initializes_auth_assets_listing_and_readiness():
             )
             assert asset["owner_telegram_id"] == "123456789"
 
+            collectible = marketplace.register_verified_asset(
+                source="ton_nft",
+                external_asset_id="ton-collectible-postgres-smoke",
+                owner_telegram_id="123456789",
+                title="Verified Generic TON Collectible",
+                asset_type="collectible",
+                image_url="",
+                verification_method="ton_connect_proof",
+                verification_reference="verified-reference-collectible-postgres-smoke",
+            )
+            assert collectible["asset_type"] == "collectible"
+
             api = FastAPI()
             verify_user = lambda _value: {
                 "id": "123456789", "first_name": "Postgres",
@@ -278,8 +290,23 @@ def test_postgres_runtime_smoke_initializes_auth_assets_listing_and_readiness():
                             "note": "PostgreSQL runtime smoke test",
                         },
                     )
+                    collectible_response = client.post(
+                        "/api/marketplace/orders",
+                        headers={"X-Telegram-Init-Data": "verified-test-credential"},
+                        json={
+                            "kind": "listing",
+                            "asset_id": collectible["id"],
+                            "title": "Client title must not override collectible metadata",
+                            "price": "2.5",
+                            "currency": "TON",
+                            "note": "Generic collectible listing smoke test",
+                        },
+                    )
             assert response.status_code == 201, response.text
             assert response.json()["item"]["title"] == "Verified PostgreSQL Gift"
+            assert collectible_response.status_code == 201, collectible_response.text
+            assert collectible_response.json()["item"]["title"] == "Verified Generic TON Collectible"
+            assert collectible_response.json()["item"]["asset_type"] == "collectible"
 
             app_module = __import__("app")
             readiness = asyncio.run(app_module.readiness())
@@ -552,13 +579,13 @@ def test_postgres_concurrent_duplicate_offers_are_serialized_per_listing():
                 "id": "303", "username": "outsider", "first_name": "Outsider",
             })
             asset = marketplace.register_verified_asset(
-                source="ton_nft",
+                source="telegram_username",
                 external_asset_id="ton-nft-concurrent-offer",
                 owner_telegram_id="101",
                 title="Verified concurrency gift",
-                asset_type="gift",
+                asset_type="username",
                 image_url="",
-                verification_method="ton_connect_proof",
+                verification_method="telegram_username_owner",
                 verification_reference="concurrency-owner-verification-reference",
             )
 
@@ -928,13 +955,13 @@ def test_postgres_concurrent_duplicate_deal_cancellations_release_reservation_on
                 "id": "303", "username": "outsider", "first_name": "Outsider",
             })
             asset = marketplace.register_verified_asset(
-                source="ton_nft",
+                source="telegram_username",
                 external_asset_id="ton-nft-deal-cancel-idempotency",
                 owner_telegram_id="101",
                 title="Verified deal cancellation gift",
-                asset_type="gift",
+                asset_type="username",
                 image_url="",
-                verification_method="ton_connect_proof",
+                verification_method="telegram_username_owner",
                 verification_reference="deal-cancel-idempotency-verification",
             )
 

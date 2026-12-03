@@ -2061,6 +2061,28 @@ def _extract_outgoing_native_gram_messages(transaction: dict) -> list[dict]:
     return results
 
 
+def _withdrawal_multisig_second_approval_confirmed(intent: dict, order: dict) -> bool:
+    """Trust the live multisig approval state, not a best-effort client confirmation callback."""
+    if not isinstance(intent, dict) or not isinstance(order, dict):
+        return False
+    if intent.get("status") not in {"approval_prepared", "approval_submitted"}:
+        return False
+    try:
+        signer_index = int(intent["second_signer_index"])
+        approvals = order.get("approvals")
+        return (
+            order.get("sent_for_execution") is True
+            and int(order.get("approvals_num") or 0) >= 2
+            and isinstance(approvals, list)
+            and len(approvals) == 3
+            and 0 <= signer_index < 3
+            and isinstance(approvals[signer_index], dict)
+            and approvals[signer_index].get("approved") is True
+        )
+    except (KeyError, TypeError, ValueError):
+        return False
+
+
 async def _run_gram_withdrawal_multisig_observer():
     """Reconcile withdrawals only after the exact 2-of-3 order and outgoing transfer are on-chain."""
     logger = logging.getLogger("hassle_nft.gram")
@@ -2161,7 +2183,10 @@ async def _run_gram_withdrawal_multisig_observer():
                             continue
                         if order.get("sent_for_execution") is not True or int(order.get("approvals_num") or 0) < 2:
                             continue
-                        if item.get("status") != "approval_submitted" and item.get("status") != "order_verified":
+                        # The chain is authoritative. If the second signer approval
+                        # landed but the client's follow-up API call failed, reconcile it
+                        # from the verified on-chain approval bitmap anyway.
+                        if not _withdrawal_multisig_second_approval_confirmed(item, order):
                             continue
                         try:
                             expected_recipient = _canonical_address(str(item["destination_address"]))

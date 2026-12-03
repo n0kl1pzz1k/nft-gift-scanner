@@ -356,7 +356,7 @@ def init_marketplace_db() -> None:
             external_asset_id TEXT NOT NULL,
             owner_telegram_id TEXT NOT NULL,
             title TEXT NOT NULL,
-            asset_type TEXT NOT NULL CHECK(asset_type IN ('gift', 'username', 'number')),
+            asset_type TEXT NOT NULL CHECK(asset_type IN ('gift', 'username', 'number', 'collectible')),
             image_url TEXT NOT NULL DEFAULT '',
             verification_method TEXT NOT NULL CHECK(verification_method IN ('telegram_gift_owner', 'ton_connect_proof', 'telegram_username_owner', 'anonymous_number_owner')),
             verification_reference_hash TEXT NOT NULL,
@@ -573,7 +573,7 @@ def init_marketplace_db() -> None:
         # of guessing the category from a seller-editable title.
         order_columns = {row["name"] for row in conn.execute("PRAGMA table_info(marketplace_orders)").fetchall()}
         if "asset_type" not in order_columns:
-            conn.execute("ALTER TABLE marketplace_orders ADD COLUMN asset_type TEXT CHECK(asset_type IS NULL OR asset_type IN ('gift', 'username', 'number'))")
+            conn.execute("ALTER TABLE marketplace_orders ADD COLUMN asset_type TEXT CHECK(asset_type IS NULL OR asset_type IN ('gift', 'username', 'number', 'collectible'))")
         if "asset_id" not in order_columns:
             conn.execute("ALTER TABLE marketplace_orders ADD COLUMN asset_id TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_marketplace_orders_asset ON marketplace_orders(asset_id, status)")
@@ -1159,6 +1159,7 @@ def register_verified_asset(*, source: str, external_asset_id: str, owner_telegr
         ("ton_nft", "gift", "ton_connect_proof"),
         ("ton_nft", "username", "ton_connect_proof"),
         ("ton_nft", "number", "ton_connect_proof"),
+        ("ton_nft", "collectible", "ton_connect_proof"),
         ("telegram_username", "username", "telegram_username_owner"),
         ("anonymous_number", "number", "anonymous_number_owner"),
     }
@@ -1391,9 +1392,14 @@ def sync_ton_nft_assets(*, owner_telegram_id: str, wallets: list[dict[str, Any]]
             continue
         # Wallet proof binds the Telegram account to this address; TonAPI's
         # direct-owner NFT response supplies the current on-chain owner assertion.
-        asset_type = str(item.get("asset_type") or "gift")
-        if asset_type not in {"gift", "username", "number"}:
-            asset_type = "gift"
+        asset_type = str(item.get("asset_type") or "gift").strip().lower()
+        if asset_type not in {"gift", "username", "number", "collectible"}:
+            # Never relabel an arbitrary TON NFT as a Telegram gift. Unsupported
+            # provider taxonomy must fail closed until its DB constraints,
+            # delivery adapter and tests are added together.
+            raise ValueError(
+                "Unsupported TON NFT asset type; refusing to classify it as a Telegram gift"
+            )
         verification_reference = str(item.get("verification_reference") or "")
         if asset_type in {"username", "number"} and not verification_reference.startswith("ton-contract-v1:"):
             raise ValueError("Fragment assets require a successful TON contract verification")
@@ -1599,21 +1605,64 @@ def _enforce_user_rate_limit(user_id: str, action: str, limit: int, window_secon
             pass
     _enforce_sqlite_user_rate_limit(user_id, action, limit, window_seconds)
 
+def _gram_balance_checkout_enabled_for_order(
+    currency: str, asset_source: str | None, asset_status: str | None,
+) -> bool:
+    """Return whether the internal GRAM rail is fully configured for this deliverable asset."""
+    try:
+        fee_buffer_nano = int(os.getenv("HASSLE_TON_MULTISIG_PAYOUT_FEE_BUFFER_NANO", "100000000"))
+    except (TypeError, ValueError):
+        return False
+    if fee_buffer_nano <= 0 or fee_buffer_nano > 1_000_000_000:
+        return False
+    return (
+        _verified_asset_actions_enabled()
+        and currency == "TON"
+        and asset_status == "verified"
+        and asset_source in {"ton_nft", "telegram_gift"}
+        and os.getenv("HASSLE_GRAM_BALANCE_CHECKOUT_ENABLED", "0") == "1"
+        and os.getenv("HASSLE_TON_NETWORK", "mainnet").strip().lower() == "mainnet"
+        and os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") == "1"
+        and os.getenv("HASSLE_TON_PAYOUT_MODE", "") == "manual_multisig_2_of_3"
+        and bool(os.getenv("HASSLE_TON_TREASURY_ADDRESS", "").strip())
+        and bool(os.getenv("HASSLE_TON_MULTISIG_EXPECTED_ADDRESS", "").strip())
+        and bool(os.getenv("HASSLE_TON_MULTISIG_CODE_HASH", "").strip())
+        and bool(os.getenv("TONAPI_TOKEN", "").strip())
+        and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
+    )
+
+
 def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_status: str | None) -> bool:
-    """Expose Buy Now only when the matching protected checkout rail is configured."""
+    """Expose only policy-compatible, verified checkout rails in the current environment."""
     if not _verified_asset_actions_enabled():
         return False
+    test_unverified = _test_unverified_assets_allowed()
+    if asset_status != "verified" and not test_unverified:
+        return False
+
+    # Only asset classes with a verified delivery adapter may be sold. TON NFTs
+    # include collectible gifts, Fragment usernames and anonymous numbers;
+    # Telegram Business gifts use the separate transferGift adapter. Imported
+    # Telegram usernames/numbers without a supported transfer adapter stay closed.
+    deliverable_source = asset_source in {"ton_nft", "telegram_gift"}
+    if not deliverable_source and not test_unverified:
+        return False
+
     if currency == "XTR":
+        # Stars settlement currently has a supported delivery path only for
+        # Telegram Business gifts. TON NFTs require a TON wallet transfer.
+        if asset_source != "telegram_gift" and not test_unverified:
+            return False
         return (
             os.getenv("HASSLE_STARS_CHECKOUT_ENABLED", "0") == "1"
             and os.getenv("HASSLE_STARS_CUSTODY_ACKNOWLEDGED", "0") == "1"
             and os.getenv("HASSLE_STARS_PAYOUT_MODE", "") == "internal_xtr_credit"
             and bool(os.getenv("BOT_TOKEN", "").strip())
             and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
-            and asset_status == "verified"
         )
+
     if currency == "TON":
-        return (
+        ton_native_checkout = (
             os.getenv("HASSLE_TON_CHECKOUT_ENABLED", "0") == "1"
             and os.getenv("HASSLE_TON_CUSTODY_ACKNOWLEDGED", "0") == "1"
             and os.getenv("HASSLE_TON_PAYOUT_MODE", "") == "manual_multisig_2_of_3"
@@ -1621,8 +1670,11 @@ def _checkout_enabled_for_order(currency: str, asset_source: str | None, asset_s
             and bool(os.getenv("TONAPI_TOKEN", "").strip())
             and bool(os.getenv("PAYMENT_SUPPORT_CONTACT", "").strip())
             and asset_source == "ton_nft"
-            and asset_status == "verified"
         )
+        return ton_native_checkout or _gram_balance_checkout_enabled_for_order(
+            currency, asset_source, asset_status,
+        )
+
     return False
 
 
@@ -1638,6 +1690,10 @@ def _order_dict(row: sqlite3.Row, current_user_id: str | None = None) -> dict[st
         "buy_now_enabled": (
             row["kind"] == "listing" and row["status"] == "active"
             and not (current_user_id is not None and row["user_id"] == current_user_id)
+            and not (
+                row["asset_source"] == "ton_nft"
+                and not _test_ton_owner_recheck_skipped()
+            )
             and _checkout_enabled_for_order(
                 row["currency"],
                 row["asset_source"] if "asset_source" in row.keys() else None,
@@ -2285,6 +2341,8 @@ def create_marketplace_router(
                 return "Telegram usernames"
             if asset_type == "number":
                 return "Anonymous numbers"
+            if asset_type == "collectible" and not title:
+                return "Other TON collectibles"
             hash_parts = title.rsplit("#", 1)
             if len(hash_parts) == 2 and hash_parts[1].strip().isdigit():
                 title = hash_parts[0].strip()

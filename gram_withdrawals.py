@@ -152,7 +152,8 @@ def create_gram_withdrawal(
         raise GramWithdrawalError("Withdrawal amount is too small after fees")
     timestamp = int(time.time()) if now is None else int(now)
 
-    begin_write(conn, f"gram-withdrawal:{user}")
+    # Serialize every debit against the same user-balance lock used by marketplace checkout.
+    begin_write(conn, f"user-balance:{user}", f"gram-withdrawal:{user}")
     try:
         existing = conn.execute(
             "SELECT * FROM gram_withdrawals WHERE idempotency_key=?", (key,)
