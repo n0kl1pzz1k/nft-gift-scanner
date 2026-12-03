@@ -161,7 +161,7 @@ export function buildSaleDeployTransaction(
   if (!Number.isSafeInteger(validUntil) || validUntil <= Math.floor(Date.now() / 1000)) {
     throw new Error("Sale deployment request has expired");
   }
-  if (!/^\\d+$/.test(amountNano) || BigInt(amountNano) < 10_000_000n) {
+  if (!/^\d+$/.test(amountNano) || BigInt(amountNano) < 10_000_000n) {
     throw new Error("Sale deployment funding is too low");
   }
   return {
@@ -190,7 +190,7 @@ export function buildNftCustodyTransferTransaction(
   if (!Number.isSafeInteger(validUntil) || validUntil <= Math.floor(Date.now() / 1000)) {
     throw new Error("NFT custody request has expired");
   }
-  if (!/^\\d+$/.test(amountNano) || BigInt(amountNano) < 10_000_000n) {
+  if (!/^\d+$/.test(amountNano) || BigInt(amountNano) < 10_000_000n) {
     throw new Error("NFT custody transfer funding is too low");
   }
   return {
