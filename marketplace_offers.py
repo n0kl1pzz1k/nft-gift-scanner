@@ -731,21 +731,20 @@ def create_marketplace_offers_router(
             if order["currency"] == "TON" and not _ton_amount_has_valid_precision(payload.amount):
                 conn.rollback()
                 raise HTTPException(status_code=422, detail="TON offers support at most 9 decimal places")
-            if not _test_unverified_assets_allowed():
-                verified_asset = conn.execute(
-                    """SELECT source FROM verified_assets
-                       WHERE id = ? AND owner_telegram_id = ? AND status = 'verified'""",
-                    (order["asset_id"], order["user_id"]),
-                ).fetchone()
-                if verified_asset is None:
-                    conn.rollback()
-                    raise HTTPException(status_code=409, detail="Offers require a currently verified asset listing")
-                if verified_asset["source"] == "ton_nft":
-                    conn.rollback()
-                    raise HTTPException(
-                        status_code=409,
-                        detail="On-chain TON NFT offers are paused until the listing is verified inside the Getgems V4R1 escrow contract",
-                    )
+            verified_asset = conn.execute(
+                """SELECT source FROM verified_assets
+                   WHERE id = ? AND owner_telegram_id = ? AND status = 'verified'""",
+                (order["asset_id"], order["user_id"]),
+            ).fetchone()
+            if verified_asset is None and not _test_unverified_assets_allowed():
+                conn.rollback()
+                raise HTTPException(status_code=409, detail="Offers require a currently verified asset listing")
+            if verified_asset is not None and verified_asset["source"] == "ton_nft":
+                conn.rollback()
+                raise HTTPException(
+                    status_code=409,
+                    detail="On-chain TON NFT offers are paused until the listing is verified inside the Getgems V4R1 escrow contract",
+                )
             if order["status"] != "active":
                 conn.rollback()
                 raise HTTPException(status_code=409, detail="This marketplace listing is no longer active")
