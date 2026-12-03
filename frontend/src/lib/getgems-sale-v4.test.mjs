@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Address, Cell } from "@ton/core";
+import { Address, Cell, contractAddress } from "@ton/core";
 import {
   GETGEMS_FIXPRICE_V4R1_CODE_HASH,
   prepareGetgemsFixedPriceSale,
@@ -34,7 +34,7 @@ test("sale StateInit BOC derives the same deterministic contract address", () =>
   assert.equal(init.loadBit(), true);
   init.loadRef(); // data
   assert.equal(init.loadBit(), false); // library absent
-  assert.equal(Address.parse(prepared.address).toRawString().length, 66);
+  assert.equal(Address.parse(prepared.address).toRawString(), contractAddress(0, prepared.stateInit).toRawString());
 });
 
 test("sale deployment body uses the upstream blank-deploy opcode", () => {
