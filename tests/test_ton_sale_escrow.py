@@ -82,11 +82,11 @@ class GetgemsSaleEscrowTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             ton_sale_escrow.decode_getgems_sale_getter({"success": False, "exit_code": 0, "stack": []}, SALE)
 
-    @patch("ton_nft_inventory.fetch_nft_owner", new_callable=AsyncMock)
+    @patch("ton_nft_chain.verify_nft_owner_onchain", new_callable=AsyncMock)
     @patch("ton_sale_escrow.fetch_getgems_sale_state", new_callable=AsyncMock)
     async def test_escrow_requires_exact_contract_state_and_live_nft_owner(self, fetch_state, fetch_owner):
         fetch_state.return_value = valid_state()
-        fetch_owner.return_value = {"owner_address": SALE}
+        fetch_owner.return_value = {"verified": True, "owner_address": SALE}
         result = await ton_sale_escrow.verify_getgems_sale_escrow(
             sale_address=SALE, nft_address=NFT, seller_address=SELLER,
             marketplace_address=MARKETPLACE, price_nano=1_250_000_000,
@@ -98,7 +98,7 @@ class GetgemsSaleEscrowTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(result["checks"]["nft_owned_by_sale_contract"])
         fetch_owner.assert_awaited_once()
 
-    @patch("ton_nft_inventory.fetch_nft_owner", new_callable=AsyncMock)
+    @patch("ton_nft_chain.verify_nft_owner_onchain", new_callable=AsyncMock)
     @patch("ton_sale_escrow.fetch_getgems_sale_state", new_callable=AsyncMock)
     async def test_mismatched_sale_parameters_fail_closed_without_owner_shortcut(self, fetch_state, fetch_owner):
         state = valid_state()
@@ -115,7 +115,7 @@ class GetgemsSaleEscrowTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["checks"]["price"])
         fetch_owner.assert_not_awaited()
 
-    @patch("ton_nft_inventory.fetch_nft_owner", new_callable=AsyncMock)
+    @patch("ton_nft_chain.verify_nft_owner_onchain", new_callable=AsyncMock)
     @patch("ton_sale_escrow.fetch_getgems_sale_state", new_callable=AsyncMock)
     async def test_contract_code_hash_and_jetton_dict_are_pinned(self, fetch_state, fetch_owner):
         state = valid_state()
@@ -132,11 +132,11 @@ class GetgemsSaleEscrowTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(result["checks"]["code_hash"])
         fetch_owner.assert_not_awaited()
 
-    @patch("ton_nft_inventory.fetch_nft_owner", new_callable=AsyncMock)
+    @patch("ton_nft_chain.verify_nft_owner_onchain", new_callable=AsyncMock)
     @patch("ton_sale_escrow.fetch_getgems_sale_state", new_callable=AsyncMock)
     async def test_wrong_nft_owner_means_escrow_is_not_confirmed(self, fetch_state, fetch_owner):
         fetch_state.return_value = valid_state()
-        fetch_owner.return_value = {"owner_address": SELLER}
+        fetch_owner.return_value = {"verified": False, "owner_address": SELLER}
         result = await ton_sale_escrow.verify_getgems_sale_escrow(
             sale_address=SALE, nft_address=NFT, seller_address=SELLER,
             marketplace_address=MARKETPLACE, price_nano=1_250_000_000,
