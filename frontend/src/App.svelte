@@ -2108,11 +2108,11 @@
 
 <div class="market-app" data-auth-state={authBusy ? "authenticating" : signedIn ? "authenticated" : "guest"} data-active-view={view}>
   <aside class="sidebar">
-    <a class="brand" href="#marketplace"><span class="brand-symbol"><img src="/brand/hassle-mark.webp?v=224" alt=""/></span><span>HASSLE NFT<small>DIGITAL COLLECTIBLES</small></span></a>
-    <div class="nav-caption">{lang === 'ru' ? 'МЕНЮ' : 'MENU'}</div>
+    <a class="brand" href="#marketplace"><span class="brand-symbol"><img src="/brand/hassle-mark.webp?v=224" alt=""/></span><span>HASSLE NFT<small>Digital collectibles</small></span></a>
+    <div class="nav-caption">{lang === 'ru' ? 'Меню' : 'Menu'}</div>
     <nav class="side-nav">
-      {#each [{id:'orders',label:lang==='ru'?'Маркет':'Market',icon:'▦'},{id:'auctions',label:lang==='ru'?'Аукционы':'Auctions',icon:'♢'},{id:'offers',label:lang==='ru'?'Активность':'Activity',icon:'◫'},{id:'profile',label:lang==='ru'?'Профиль':'Profile',icon:'◉'}] as item}
-        <button class:active={view===item.id || (view==='favorites' && item.id==='orders') || (view==='seller' && item.id==='profile')} class="nav-item" onclick={()=>{if(item.id==='profile'){void openProfile();return;}haptic();view=item.id as View;notice='';}}><span>{item.icon}</span>{item.label}</button>
+      {#each [{id:'orders',label:lang==='ru'?'Маркет':'Market'},{id:'auctions',label:lang==='ru'?'Аукционы':'Auctions'},{id:'offers',label:lang==='ru'?'Активность':'Activity'},{id:'profile',label:lang==='ru'?'Профиль':'Profile'}] as item}
+        <button class:active={view===item.id || (view==='favorites' && item.id==='orders') || (view==='seller' && item.id==='profile')} class="nav-item" onclick={()=>{if(item.id==='profile'){void openProfile();return;}haptic();view=item.id as View;notice='';}}><span class="nav-icon" aria-hidden="true">{#if item.id==='orders'}<svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="6" height="6" rx="1.2"/><rect x="14" y="4" width="6" height="6" rx="1.2"/><rect x="4" y="14" width="6" height="6" rx="1.2"/><rect x="14" y="14" width="6" height="6" rx="1.2"/></svg>{:else if item.id==='auctions'}<svg viewBox="0 0 24 24" fill="none"><path d="m12 3 8 9-8 9-8-9 8-9Z"/></svg>{:else if item.id==='offers'}<svg viewBox="0 0 24 24" fill="none"><path d="M4 19V5m0 14h16M8 15v-4m4 4V7m4 8v-6"/></svg>{:else}<svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-3.6 3.3-5.5 7.5-5.5s6.8 1.9 7.5 5.5"/></svg>{/if}</span>{item.label}</button>
       {/each}
     </nav>
     <div class="sidebar-bottom"><div class="sidebar-version">HASSLE · DIGITAL ASSETS</div></div>
@@ -2126,7 +2126,7 @@
 
     {#if view==='profile' && !signedIn}
       <section class="page-heading compact-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}>
-        <div class="eyebrow">HASSLE NFT · ACCOUNT</div>
+        <div class="eyebrow">HASSLE NFT · Account</div>
         <h1>{t.profile}</h1>
         <p>{lang==='ru'?'Аккаунт Telegram и публичная карточка продавца':'Your Telegram account and public seller card'}</p>
       </section>
@@ -2137,7 +2137,7 @@
         <small>{lang==='ru'?'Если кнопка недоступна, открой Mini App через кнопку в боте.':'If sign-in is unavailable, open the Mini App using the bot button.'}</small>
       </section>
     {:else if view==='seller'}
-      <section class="page-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div class="eyebrow">HASSLE NFT · SELLER</div><h1>{lang==='ru'?'Профиль продавца':'Seller profile'}</h1><p>{lang==='ru'?'Публичная информация и активы на продаже':'Public information and active listings'}</p></section>
+      <section class="page-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div class="eyebrow">HASSLE NFT · Seller</div><h1>{lang==='ru'?'Профиль продавца':'Seller profile'}</h1><p>{lang==='ru'?'Публичная информация и активы на продаже':'Public information and active listings'}</p></section>
       {#if publicSellerBusy}<div class="state-panel">{t.loading}</div>
       {:else if publicSellerProfile}
         <section class="public-seller-layout" transition:fly={{ y: 9, duration: 190, opacity: 0 }}>
@@ -2147,7 +2147,7 @@
             <div class="public-seller-stats"><div><strong>{publicSellerProfile.active_listings}</strong><span>{lang==='ru'?'Активы на продаже':'Active listings'}</span></div><div><strong>{publicSellerProfile.completed_trades}</strong><span>{lang==='ru'?'Завершённые сделки':'Completed trades'}</span></div></div>
             <small class="seller-reputation-note">{lang==='ru'?'Рейтинг появится после запуска проверяемых завершённых сделок.':'Ratings will appear after verified completed trades are supported.'}</small>
           </article>
-          <div class="section-title"><div><div class="eyebrow">MARKETPLACE</div><h2>{lang==='ru'?'Активы продавца':'Seller assets'}</h2></div><button class="refresh-button" onclick={()=>view='orders'}>{lang==='ru'?'Назад':'Back'}</button></div>
+          <div class="section-title"><div><div class="eyebrow">Marketplace</div><h2>{lang==='ru'?'Активы продавца':'Seller assets'}</h2></div><button class="refresh-button" onclick={()=>view='orders'}>{lang==='ru'?'Назад':'Back'}</button></div>
           {#if publicSellerProfile.listings.length}
             <div class="orders-list">{#each publicSellerProfile.listings as listing (listing.id)}
               <article class="order-card"><div class="order-icon">↗</div><div class="order-main"><div class="order-kind">{lang==='ru'?'Предложение':'Listing'}</div><h3>{listing.title}</h3><p>{listing.note || (lang==='ru'?'Без комментария':'No note')} · {new Date(listing.createdAt*1000).toLocaleDateString(lang==='ru'?'ru-RU':'en-US')}</p></div><div class="order-price"><strong>{#if listing.currency==='XTR'}{listing.price} Stars{:else}<span class="gram-amount"><GramToken size={14}/>{listing.price}</span>{/if}</strong><span class="status-active">{t.active}</span></div></article>
@@ -2157,7 +2157,7 @@
       {:else}<div class="state-panel">{lang==='ru'?'Профиль не найден.':'Seller profile not found.'}</div>{/if}
     {:else if view==='orders'}
       <section class="market-overview catalog-first" id="asset-feed" transition:fly={{ y: 9, duration: 190, opacity: 0 }}>
-        <div class="market-heading-row catalog-heading"><div><div class="eyebrow">HASSLE NFT MARKET</div><h2>{lang==='ru'?'Каталог NFT-подарков':'NFT Gift Catalogue'}</h2></div><button class="refresh-button" type="button" onclick={startBuyRequest}>{lang==='ru'?'＋ Хочу купить':'＋ Post buy request'}</button></div>
+        <div class="market-heading-row catalog-heading"><div><div class="eyebrow">HASSLE NFT · Marketplace</div><h2>{lang==='ru'?'Каталог NFT-подарков':'NFT Gift Catalogue'}</h2></div><button class="refresh-button" type="button" onclick={startBuyRequest}>{lang==='ru'?'＋ Хочу купить':'＋ Post buy request'}</button></div>
         <div class="market-live-stats" aria-label={lang==='ru'?'Показатели маркетплейса':'Marketplace statistics'}>
           <div><span>{lang==='ru'?'Активные лоты':'Active listings'}</span><strong>{marketplaceStats.active_listings.toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong></div>
           <div><span>{lang==='ru'?'Заявки на покупку':'Buy requests'}</span><strong>{marketplaceStats.active_buy_requests.toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong></div>
@@ -2172,7 +2172,7 @@
           <div class="modal-backdrop filter-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget)showFilterSheet=false;}}>
             <div class="sell-modal market-filter-sheet" role="dialog" aria-modal="true" aria-labelledby="market-filter-title">
               <button class="modal-close" type="button" onclick={()=>showFilterSheet=false} aria-label={lang==='ru'?'Закрыть':'Close'}>×</button>
-              <div class="eyebrow">HASSLE NFT · DISCOVERY</div><h2 id="market-filter-title">{lang==='ru'?'Фильтры каталога':'Marketplace filters'}</h2>
+              <div class="eyebrow">HASSLE NFT · Discovery</div><h2 id="market-filter-title">{lang==='ru'?'Фильтры каталога':'Marketplace filters'}</h2>
               <div class="filter-sheet-grid compact-filter-grid">
                 <label>{lang==='ru'?'Тип':'Type'}<select class="form-input" bind:value={assetTypeFilter}><option value="all">{lang==='ru'?'Все':'All'}</option><option value="gift">{lang==='ru'?'Подарки':'Gifts'}</option><option value="username">Username</option><option value="number">+888</option></select></label>
                 <label>{lang==='ru'?'Валюта':'Currency'}<select class="form-input" bind:value={marketCurrency}><option value="all">{lang==='ru'?'Любая':'Any'}</option><option value="TON">GRAM</option><option value="XTR">Stars</option></select></label>
@@ -2206,12 +2206,12 @@
         {/if}
       </section>
        {:else if view==='auctions'}
-       <section class="page-heading compact-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div class="eyebrow">HASSLE NFT · LIVE BIDDING</div><h1>{lang==='ru'?'Аукционы':'Auctions'}</h1><p>{lang==='ru'?'Торги появятся после подключения серверной логики аукционов.':'Auctions will appear when the server-side bidding engine is connected.'}</p></section>
+       <section class="page-heading compact-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div class="eyebrow">HASSLE NFT · Live bidding</div><h1>{lang==='ru'?'Аукционы':'Auctions'}</h1><p>{lang==='ru'?'Торги появятся после подключения серверной логики аукционов.':'Auctions will appear when the server-side bidding engine is connected.'}</p></section>
        <section class="auction-intro-card" transition:fly={{ y: 9, duration: 220, opacity: 0 }}><div class="auction-emblem">♢</div><div><span class="eyebrow">{lang==='ru'?'СЛЕДУЮЩИЙ ЭТАП':'COMING NEXT'}</span><h2>{lang==='ru'?'Торги без фальшивых лотов':'Real bidding, no placeholder lots'}</h2><p>{lang==='ru'?'Здесь будут реальные NFT-подарки с таймером, текущей ставкой и историей торгов. Пока backend-аукционы не включены, каталог остаётся пустым.':'Real NFT gifts, countdowns, live bids and bidding history will live here. No demo listings are shown while the auction backend is unavailable.'}</p></div><span class="auction-status">{lang==='ru'?'СКОРО':'SOON'}</span></section>
      {:else if view==='offers'}
        <section class="market-activity-page" transition:fly={{ y: 9, duration: 190, opacity: 0 }}>
          <header class="market-activity-header">
-           <div><div class="eyebrow">HASSLE NFT · MARKET PULSE</div><h1>{lang==='ru'?'Активность рынка':'Market activity'}</h1><p>{lang==='ru'?'Объём торгов, закрытые позиции и состояние коллекций за последние 24 часа.':'Trading volume, matched positions and collection activity over the last 24 hours.'}</p></div>
+           <div><div class="eyebrow">HASSLE NFT · Market activity</div><h1>{lang==='ru'?'Активность рынка':'Market activity'}</h1><p>{lang==='ru'?'Объём торгов, закрытые позиции и состояние коллекций за последние 24 часа.':'Trading volume, matched positions and collection activity over the last 24 hours.'}</p></div>
            <button class="refresh-button" type="button" onclick={loadMarketplace} disabled={marketplaceLoading}>↻ {t.refresh}</button>
          </header>
          <div class="market-period-label"><span></span>{lang==='ru'?'ПОСЛЕДНИЕ 24 ЧАСА':'LAST 24 HOURS'}</div>
@@ -2222,7 +2222,7 @@
            <article class="market-kpi"><small>{lang==='ru'?'Активные объявления':'Active listings'}</small><strong>{Number(marketplaceStats.active_listings||0).toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong><span>{lang==='ru'?'Сейчас на площадке':'Currently on the marketplace'}</span></article>
          </div>
          <section class="market-collections-panel">
-           <div class="market-collections-heading"><div><div class="eyebrow">COLLECTION INDEX</div><h2>{lang==='ru'?'Коллекции':'Collections'}</h2><p>{lang==='ru'?'Флор, число активных лотов и оборот за сутки':'Floor prices, active listings and daily trading volume'}</p></div><span>{marketplaceStats.collections?.length||0} {lang==='ru'?'коллекций':'collections'}</span></div>
+           <div class="market-collections-heading"><div><div class="eyebrow">Collection</div><h2>{lang==='ru'?'Коллекции':'Collections'}</h2><p>{lang==='ru'?'Флор, число активных лотов и оборот за сутки':'Floor prices, active listings and daily trading volume'}</p></div><span>{marketplaceStats.collections?.length||0} {lang==='ru'?'коллекций':'collections'}</span></div>
            {#if marketplaceLoading && !marketplaceStats.collections?.length}
              <div class="state-panel">{t.loading}</div>
            {:else if marketplaceStats.collections?.length}
@@ -2248,7 +2248,7 @@
          <p class="market-data-footnote">{lang==='ru'?'Объём торгов не равен капитализации. Показатели считаются по данным реестра HASSLE NFT; GRAM и Stars не суммируются между собой.':'Trading volume is not market capitalization. Metrics come from the HASSLE NFT order registry; GRAM and Stars are kept separate.'}</p>
        </section>
      {:else if view==='create'}
-       <section class="page-heading compact-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div class="eyebrow">YOUR COLLECTION</div><h1>{lang==='ru'?'Мои подарки':'My Gifts'}</h1><p>{lang==='ru'?'Твои подтверждённые подарки Telegram и NFT из GRAM-кошелька':'Your verified Telegram gifts and NFTs from your GRAM wallet'}</p></section>
+       <section class="page-heading compact-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div class="eyebrow">Your collection</div><h1>{lang==='ru'?'Мои подарки':'My Gifts'}</h1><p>{lang==='ru'?'Твои подтверждённые подарки Telegram и NFT из GRAM-кошелька':'Your verified Telegram gifts and NFTs from your GRAM wallet'}</p></section>
        <div class="inventory-connect-panel" transition:fly={{ y: 9, duration: 210, opacity: 0 }}><div class="inventory-connect-icon">◈</div><div class="inventory-connect-copy"><span class="eyebrow">YOUR ASSETS · WALLET CONNECT</span><h2>{lang==='ru'?'Твои активы':'Your assets'}</h2><p>{lang==='ru'?'Telegram Business нужен только для импорта подарков из Telegram и не обязателен для покупателей. NFT из подключённого кошелька можно импортировать после криптографического подтверждения владения. Мы никогда не запрашиваем seed-фразу или приватный ключ.':'Telegram Business is only needed to import gifts from Telegram and is not required for buyers. Wallet NFTs can be imported after cryptographic ownership verification. We never ask for your seed phrase or private key.'}</p>{#if signedIn}<button class="ton-wallet-button inventory-import-button" type="button" onclick={importTelegramGifts} disabled={telegramGiftImportBusy}>{telegramGiftImportBusy?(lang==='ru'?'Проверяем подарки…':'Checking gifts…'):(lang==='ru'?'↓ Загрузить подарки Telegram':'↓ Import Telegram gifts')}</button>{/if}{#if telegramGiftImportMessage}<p class="ton-wallet-message">{telegramGiftImportMessage}</p>{/if}
         {#if telegramBusinessStatus.gift_import_ready}
           <button class="ton-wallet-button inventory-import-button" type="button" onclick={importBusinessGifts} disabled={businessGiftImportBusy}>{businessGiftImportBusy?(lang==='ru'?'Загружаем бизнес-подарки…':'Importing business gifts…'):(lang==='ru'?'↓ Импортировать подарки Business':'↓ Import Business gifts')}</button>
@@ -2329,11 +2329,11 @@
     {:else if view==='profile'}
       <section class="page-heading compact-heading profile-heading" transition:fly={{ y: 9, duration: 190, opacity: 0 }}><div><div class="eyebrow">HASSLE NFT · ACCOUNT</div><h1>{t.profile}</h1></div><span class="profile-heading-user">{telegramUsername || telegramUser || 'HASSLE MEMBER'}</span></section>
       <nav class="profile-tabs" aria-label={lang==='ru'?'Разделы профиля':'Profile sections'}>
-        <button type="button" class:active={profileTab==='account'} onclick={()=>profileTab='account'}><span>◉</span>{lang==='ru'?'Аккаунт':'Account'}</button>
-        <button type="button" class:active={profileTab==='inventory'} onclick={()=>{profileTab='inventory';void refreshOwnershipInventory();}}><span>▧</span>{lang==='ru'?'Инвентарь':'Inventory'}<small>{visibleVerifiedAssets.length}</small></button>
-        {#if isAdmin}<button type="button" class:active={profileTab==='admin'} onclick={()=>{profileTab='admin';void loadAdminOverview();}}><span>⌘</span>{lang==='ru'?'Админ':'Admin'}</button>{/if}
+        <button type="button" class:active={profileTab==='account'} onclick={()=>profileTab='account'}><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><circle cx="12" cy="8" r="3.5"/><path d="M4.5 20c.7-3.6 3.3-5.5 7.5-5.5s6.8 1.9 7.5 5.5"/></svg></span>{lang==='ru'?'Аккаунт':'Account'}</button>
+        <button type="button" class:active={profileTab==='inventory'} onclick={()=>{profileTab='inventory';void refreshOwnershipInventory();}}><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M10 10v10"/></svg></span>{lang==='ru'?'Инвентарь':'Inventory'}<small>{visibleVerifiedAssets.length}</small></button>
+        {#if isAdmin}<button type="button" class:active={profileTab==='admin'} onclick={()=>{profileTab='admin';void loadAdminOverview();}}><span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>{lang==='ru'?'Админ':'Admin'}</button>{/if}
       </nav>
-      <section class="profile-layout" transition:fly={{ y: 9, duration: 190, opacity: 0 }} data-profile-view data-profile-tab={profileTab}><article class="profile-card profile-main"><div class="profile-avatar">{#if telegramPhoto}<img src={telegramPhoto} alt="Profile"/>{:else}<span>{telegramUser?telegramUser.slice(0,1).toUpperCase():'G'}</span>{/if}</div><div><h2>{telegramUser||t.guest}</h2><p>{signedIn?t.signed:t.authHint}</p>{#if telegramUsername}<small class="profile-handle">{telegramUsername}</small>{/if}{#if telegramPremium}<span class="profile-premium">TELEGRAM PREMIUM</span>{/if}</div>{#if !signedIn}<button class="publish-button" onclick={()=>telegramLogin()} disabled={authBusy}>{authBusy?(lang==='ru'?'Подтверждаем…':'Verifying…'):t.signIn+' →'}</button>{:else}<span class="telegram-verified-state">✓ {lang==='ru'?'Подтверждено':'Verified'}</span>{/if}<div class="profile-side-tools">
+      <section class="profile-layout" transition:fly={{ y: 9, duration: 190, opacity: 0 }} data-profile-view data-profile-tab={profileTab}><article class="profile-card profile-main"><div class="profile-avatar">{#if telegramPhoto}<img src={telegramPhoto} alt="Profile"/>{:else}<span>{telegramUser?telegramUser.slice(0,1).toUpperCase():'G'}</span>{/if}</div><div><h2>{telegramUser||t.guest}</h2><p>{signedIn?t.signed:t.authHint}</p>{#if telegramUsername}<small class="profile-handle">{telegramUsername}</small>{/if}{#if telegramPremium}<span class="profile-premium">Telegram Premium</span>{/if}</div>{#if !signedIn}<button class="publish-button" onclick={()=>telegramLogin()} disabled={authBusy}>{authBusy?(lang==='ru'?'Подтверждаем…':'Verifying…'):t.signIn+' →'}</button>{:else}<span class="telegram-verified-state"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 10 3.2 3.2L15.5 6"/></svg>{lang==='ru'?'Подтверждено':'Verified'}</span>{/if}<div class="profile-side-tools">
 <button class="profile-balance-chip" type="button" onclick={()=>{gramAction='menu';void loadGramWithdrawals();}} aria-label={lang==='ru'?'Открыть баланс GRAM':'Open GRAM balance'}>
   <span class="profile-balance-token"><GramToken size={19} class="gram-token-icon" /></span>
   <span class="profile-balance-values"><strong>{gramBalanceLoading?'…':gramBalance+' GRAM'}</strong><small>{gramUsdPrice?'≈ $'+(Number(gramBalance)*gramUsdPrice).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'HASSLE BALANCE'}</small></span>
@@ -2426,7 +2426,7 @@
       </details>
        {#if signedIn && accountStats.seller_pending_settlements.length}
          <article class="profile-card activity-card">
-           <div class="notification-heading"><div><div class="eyebrow">SELLER SETTLEMENT</div><strong>{lang==='ru'?'Начисления продавцу':'Seller earnings'}</strong></div><span>{accountStats.seller_pending_settlements.length}</span></div>
+           <div class="notification-heading"><div><div class="eyebrow">Seller settlement</div><strong>{lang==='ru'?'Начисления продавцу':'Seller earnings'}</strong></div><span>{accountStats.seller_pending_settlements.length}</span></div>
            <div class="activity-timeline">
              {#each accountStats.seller_pending_settlements as settlement (settlement.currency)}
                <div class="activity-row">
@@ -2481,9 +2481,9 @@
           {#if notifications.length < notificationTotal}<button class="refresh-button activity-more" onclick={loadMoreNotifications} disabled={notificationsLoadingMore}>{notificationsLoadingMore?'…':t.loadMoreActivity}</button>{/if}
         {:else}<div class="state-panel">{t.noNotifications}</div>{/if}
       </article>
-      <article class="profile-card preferences-card"><div class="eyebrow">PREFERENCES</div><h2>HASSLE NFT</h2><button class="language wide" onclick={()=>lang=lang==='ru'?'en':'ru'}>{lang==='ru'?'Язык интерфейса':'Interface language'} · {lang.toUpperCase()}</button><div class="profile-quick-actions"><button type="button" disabled title={lang==='ru'?'Контакт поддержки ещё не настроен':'Support contact is not configured yet'}>{lang==='ru'?'Поддержка · скоро':'Support · soon'}</button><button type="button" onclick={()=>showAboutModal=true}>{lang==='ru'?'О проекте':'About HASSLE'}</button></div></article>{#if isAdmin}
+      <article class="profile-card preferences-card"><div class="eyebrow">Preferences</div><h2>HASSLE NFT</h2><button class="language wide" onclick={()=>lang=lang==='ru'?'en':'ru'}>{lang==='ru'?'Язык интерфейса':'Interface language'} · {lang.toUpperCase()}</button><div class="profile-quick-actions"><button type="button" disabled title={lang==='ru'?'Контакт поддержки ещё не настроен':'Support contact is not configured yet'}>{lang==='ru'?'Поддержка · скоро':'Support · soon'}</button><button type="button" onclick={()=>showAboutModal=true}>{lang==='ru'?'О проекте':'About HASSLE'}</button></div></article>{#if isAdmin}
         <article class="profile-card moderation-card">
-          <div class="notification-heading"><div><div class="eyebrow">HASSLE NFT · ADMIN</div><h2>{lang==='ru'?'Операционный центр':'Operations center'}</h2></div><button class="refresh-button" onclick={loadAdminOverview} disabled={adminBusy}>{adminBusy?'…':t.refresh}</button></div>
+          <div class="notification-heading"><div><div class="eyebrow">HASSLE NFT · Admin</div><h2>{lang==='ru'?'Операционный центр':'Operations center'}</h2></div><button class="refresh-button" onclick={loadAdminOverview} disabled={adminBusy}>{adminBusy?'…':t.refresh}</button></div>
           {#if adminOverview}
             <div class="account-stats-grid">
               {#each [{label:lang==='ru'?'Пользователи':'Users',value:adminOverview.users},{label:lang==='ru'?'Проверенные активы':'Verified assets',value:adminOverview.verified_assets},{label:lang==='ru'?'Объявления':'Active listings',value:adminOverview.active_listings},{label:lang==='ru'?'Жалобы':'Open reports',value:adminOverview.open_reports},{label:lang==='ru'?'Споры':'Open disputes',value:adminOverview.open_disputes},{label:lang==='ru'?'Платежи на проверке':'Pending payments',value:adminOverview.pending_payments}] as metric}
@@ -2651,7 +2651,7 @@
         {#if adminPermissions.includes('reports')}
         <article class="profile-card moderation-card">
           <div class="notification-heading">
-            <div><div class="eyebrow">MODERATION</div><h2>{t.adminReports}</h2></div>
+            <div><div class="eyebrow">Moderation</div><h2>{t.adminReports}</h2></div>
             <button class="refresh-button" onclick={loadAdminReports} disabled={adminReportsBusy}>{adminReportsBusy?'…':t.refresh}</button>
           </div>
           {#if adminReportsBusy}
@@ -2693,7 +2693,7 @@
               {:else if assetTypeOf(selectedAsset)==='gift'}{#if assetPreviewUrl(selectedAsset)}<img class="asset-detail-gift-image" src={assetPreviewUrl(selectedAsset)} alt={selectedAsset.title} />{:else}<div class="asset-preview-placeholder"><span>PREVIEW</span><small>{lang==='ru'?'Изображение появится после импорта подарка':'Gift preview appears after verified import'}</small></div>{/if}
                {:else}<div class="asset-preview-placeholder"><span>ASSET</span><small>{lang==='ru'?'Тип актива ещё не подтверждён':'Asset type is not verified yet'}</small></div>{/if}
             </div>
-            <div class="eyebrow">HASSLE NFT · ASSET</div><h2 id="asset-detail-title">{selectedAsset.title}</h2>
+            <div class="eyebrow">HASSLE NFT · Asset</div><h2 id="asset-detail-title">{selectedAsset.title}</h2>
             <div class="asset-detail-meta"><span>ID <b>#{selectedAsset.id}</b></span>{#if listingSerialNumber(selectedAsset)}<span>{lang==='ru'?'Номер':'Serial'} <b>#{listingSerialNumber(selectedAsset)}</b></span>{/if}<span>{lang==='ru'?'Продавец':'Seller'} <b>{selectedAsset.owner}</b></span></div>
             <div class="asset-detail-price"><small>{lang==='ru'?'Цена продавца':'Seller price'}</small><strong>{#if selectedAsset.currency==='XTR'}{selectedAsset.price} Stars{:else}<span class="gram-amount"><GramToken size={18}/>{selectedAsset.price}</span>{/if}</strong></div>
             {#if selectedAsset.note}<p class="asset-detail-note">{selectedAsset.note}</p>{/if}
@@ -2730,7 +2730,7 @@
         <div class="modal-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget && !createOrderBusy)showBuyRequestModal=false;}}>
           <div class="sell-modal offer-modal" role="dialog" aria-modal="true" aria-labelledby="buy-request-title">
             <button class="modal-close" onclick={()=>showBuyRequestModal=false} aria-label={lang==='ru'?'Закрыть':'Close'} disabled={createOrderBusy}>×</button>
-            <div class="eyebrow">HASSLE NFT · BUY REQUEST</div>
+            <div class="eyebrow">HASSLE NFT · Buy request</div>
             <h2 id="buy-request-title">{lang==='ru'?'Создать заявку на покупку':'Create a buy request'}</h2>
             <label>{lang==='ru'?'Какой актив ищешь?':'What asset are you looking for?'}<input class="form-input" bind:value={createTitle} maxlength="120" placeholder={lang==='ru'?'Например, Plush Pepe #123':'For example, Plush Pepe #123'} /></label>
             <label>{lang==='ru'?'Бюджет':'Budget'}<input class="form-input" type="number" min="0.01" step={createCurrency==='XTR'?'1':'0.01'} bind:value={createPrice} inputmode="decimal" /></label>
@@ -2745,7 +2745,7 @@
         <div class="modal-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget && !createOrderBusy){showSellModal=false;selectedInventoryAsset=null;}}}>
           <div class="sell-modal inventory-list-modal" role="dialog" aria-modal="true" aria-labelledby="inventory-list-title">
             <button class="modal-close" onclick={()=>{showSellModal=false;selectedInventoryAsset=null;}} aria-label={lang==='ru'?'Закрыть':'Close'} disabled={createOrderBusy}>×</button>
-            <div class="eyebrow">HASSLE NFT · NEW LISTING</div>
+            <div class="eyebrow">HASSLE NFT · New listing</div>
             <h2 id="inventory-list-title">{lang==='ru'?'Выставить NFT':'List NFT for sale'}</h2>
             <div class="offer-asset-preview">
               {#if assetPreviewUrl(selectedInventoryAsset)}<img src={assetPreviewUrl(selectedInventoryAsset)} alt={selectedInventoryAsset.title}/>{:else}<span>◈</span>{/if}
@@ -2768,7 +2768,7 @@
         <div class="modal-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget && !reportBusy)reportingOrderId='';}}>
           <div class="sell-modal report-modal" role="dialog" aria-modal="true" aria-labelledby="report-title">
             <button class="modal-close" onclick={()=>reportingOrderId=''} aria-label={lang==='ru'?'Закрыть':'Close'} disabled={reportBusy}>×</button>
-            <div class="eyebrow">HASSLE NFT · REPORT</div>
+            <div class="eyebrow">HASSLE NFT · Report</div>
             <h2 id="report-title">{t.reportOrder}</h2>
             <label>{t.reportReason}
               <select class="form-input" bind:value={reportReason}>
@@ -2784,7 +2784,7 @@
         <div class="modal-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget && !offerEditBusy)editingOfferId='';}}>
           <div class="sell-modal offer-modal" role="dialog" aria-modal="true" aria-labelledby="edit-offer-title">
             <button class="modal-close" onclick={()=>editingOfferId=''} aria-label={lang==='ru'?'Закрыть':'Close'} disabled={offerEditBusy}>×</button>
-            <div class="eyebrow">HASSLE NFT · OFFER</div>
+            <div class="eyebrow">HASSLE NFT · Offer</div>
             <h2 id="edit-offer-title">{lang==='ru'?'Изменить оффер':'Edit offer'}</h2>
             <label>{lang==='ru'?'Новая сумма':'New amount'}<input class="form-input" type="number" min="0.01" step={offers.find(item=>item.id===editingOfferId)?.currency==='XTR'?'1':'0.01'} bind:value={editOfferAmount}/></label>
             <label>{lang==='ru'?'Сообщение продавцу':'Message to seller'}<textarea class="form-input note-input" bind:value={editOfferNote} maxlength="300"></textarea></label>
@@ -2797,7 +2797,7 @@
         <div class="modal-backdrop" role="presentation" onclick={(event)=>{if(event.target===event.currentTarget && !orderEditBusy)editingOrderId='';}}>
           <div class="sell-modal offer-modal" role="dialog" aria-modal="true" aria-labelledby="edit-listing-title">
             <button class="modal-close" onclick={()=>editingOrderId=''} aria-label={lang==='ru'?'Закрыть':'Close'} disabled={orderEditBusy}>×</button>
-            <div class="eyebrow">HASSLE NFT · LISTING</div>
+            <div class="eyebrow">HASSLE NFT · Listing</div>
             <h2 id="edit-listing-title">{orders.find(item=>item.id===editingOrderId)?.kind==='buy-order'?(lang==='ru'?'Изменить заявку на покупку':'Edit buy request'):(lang==='ru'?'Управление объявлением':'Manage listing')}</h2>
             {#if orders.find(item=>item.id===editingOrderId)?.kind==='buy-order'}<label>{lang==='ru'?'Название искомого актива':'Wanted asset'}<input class="form-input" bind:value={editTitle} maxlength="120" /></label>{/if}
             <label>{lang==='ru'?'Цена / бюджет':'Price / budget'}<input class="form-input" type="number" min="0.01" step={orders.find(item=>item.id===editingOrderId)?.currency==='XTR'?'1':'0.01'} bind:value={editPrice} /></label>
