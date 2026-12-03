@@ -243,6 +243,27 @@ app.add_middleware(
     max_age=600,
 )
 
+
+@app.middleware("http")
+async def security_response_headers(request: Request, call_next):
+    """Apply browser-facing defense-in-depth headers to API and error responses."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault(
+        "Permissions-Policy",
+        "camera=(), microphone=(), geolocation=(), payment=()",
+    )
+    if request.url.scheme == "https":
+        response.headers.setdefault(
+            "Strict-Transport-Security",
+            "max-age=31536000",
+        )
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
 MAX_TELEGRAM_WEBHOOK_BODY_BYTES = 1_048_576
 
 
