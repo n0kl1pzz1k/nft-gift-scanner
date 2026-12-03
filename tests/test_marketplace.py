@@ -3070,6 +3070,9 @@ class SharedMarketplaceTests(unittest.TestCase):
         order_id = created.json()["item"]["id"]
 
         with patch.object(marketplace, "_test_ton_owner_recheck_skipped", return_value=False):
+            catalog = self.client.get("/api/marketplace/orders?status=active")
+            item = next(item for item in catalog.json()["items"] if item["id"] == order_id)
+            self.assertFalse(item["buy_now_enabled"])
             response = self.client.post(
                 f"/api/marketplace/orders/{order_id}/buy-now",
                 headers=buyer_headers,
