@@ -972,7 +972,7 @@
     if (!Number.isFinite(numeric) || numeric <= 0 || !/^\d+(?:\.\d{1,9})?$/.test(amount)) { gramWithdrawError = lang === 'ru' ? 'Проверь сумму в GRAM' : 'Enter a valid GRAM amount'; return; }
     if (numeric > Number(gramBalance)) { gramWithdrawError = lang === 'ru' ? 'Недостаточно GRAM на балансе' : 'Insufficient GRAM balance'; return; }
     const destination = gramWithdrawAddress.trim();
-    if (!destination || destination.length > 128) { gramWithdrawError = lang === 'ru' ? 'Укажи адрес TON-кошелька' : 'Enter a TON wallet address'; return; }
+    if (!destination || destination.length > 128) { gramWithdrawError = lang === 'ru' ? 'Укажи адрес GRAM-кошелька' : 'Enter a GRAM wallet address'; return; }
     if (!signedIn || !authToken) { gramWithdrawError = lang === 'ru' ? 'Открой приложение через Telegram' : 'Open the app through Telegram'; return; }
     gramWithdrawBusy = true;
     try {
@@ -2157,7 +2157,7 @@
       {:else}<div class="state-panel">{lang==='ru'?'Профиль не найден.':'Seller profile not found.'}</div>{/if}
     {:else if view==='orders'}
       <section class="market-overview catalog-first" id="asset-feed" transition:fly={{ y: 9, duration: 190, opacity: 0 }}>
-        <div class="market-heading-row catalog-heading"><div><div class="eyebrow">HASSLE NFT · Marketplace</div><h2>{lang==='ru'?'Каталог NFT-подарков':'NFT Gift Catalogue'}</h2></div><button class="refresh-button" type="button" onclick={startBuyRequest}>{lang==='ru'?'＋ Хочу купить':'＋ Post buy request'}</button></div>
+        <div class="market-heading-row catalog-heading"><div><div class="eyebrow">HASSLE NFT · Marketplace</div><h2>{lang==='ru'?'Каталог NFT-подарков':'NFT gift catalogue'}</h2></div><button class="refresh-button" type="button" onclick={startBuyRequest}>{lang==='ru'?'＋ Хочу купить':'＋ Post buy request'}</button></div>
         <div class="market-live-stats" aria-label={lang==='ru'?'Показатели маркетплейса':'Marketplace statistics'}>
           <div><span>{lang==='ru'?'Активные лоты':'Active listings'}</span><strong>{marketplaceStats.active_listings.toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong></div>
           <div><span>{lang==='ru'?'Заявки на покупку':'Buy requests'}</span><strong>{marketplaceStats.active_buy_requests.toLocaleString(lang==='ru'?'ru-RU':'en-US')}</strong></div>
@@ -2303,7 +2303,7 @@
              <article class="verified-inventory-item">
                {#if assetPreviewUrl(asset)}<img src={assetPreviewUrl(asset)} alt={asset.title} loading="lazy" />{:else}<div class="verified-inventory-placeholder"><span>HASSLE</span><small>{asset.source==='telegram_gift'?(lang==='ru'?'КОЛЛЕКЦИОННЫЙ ПОДАРОК':'Collectible gift'):asset.asset_type==='username'?'Telegram username':asset.asset_type==='number'?'Anonymous number':'Verified asset'}</small></div>{/if}
                <div class="verified-inventory-details">
-                 <div class="verified-inventory-title-row"><strong>{asset.title}</strong><span class="verified-asset-status">{lang==='ru'?'ПОДТВЕРЖДЁН':'VERIFIED'}</span></div>
+                 <div class="verified-inventory-title-row"><strong>{asset.title}</strong><span class="verified-asset-status">{lang==='ru'?'ПОДТВЕРЖДЁН':'Verified'}</span></div>
                  {#if asset.source==='telegram_gift'}
                     <div class="verified-gift-number">{lang==='ru'?'Коллекционный номер':'Collectible number'} <b>{asset.title.match(/[#-](\d+)$/)?.[1] || '—'}</b></div>
                    <small class="verified-gift-id">{lang==='ru'?'Уникальный ID':'Unique ID'} · {asset.external_asset_id}</small>
@@ -2703,7 +2703,7 @@
                 {#each listingTraits(selectedAsset) as trait (trait.key)}
                   <div class="asset-detail-trait">
                     {#if trait.key==='backdrop' && trait.colors?.center}<i class="asset-detail-trait-swatch" style={'background:linear-gradient(135deg,'+trait.colors.center+','+(trait.colors.edge||trait.colors.center)+')'}></i>{/if}
-                    <small>{trait.key==='model'?'MODEL':trait.key==='symbol'?'SYMBOL':'BACKDROP'}</small>
+                    <small>{trait.key==='model'?'Model':trait.key==='symbol'?'Symbol':'Backdrop'}</small>
                     <strong>{trait.name}</strong>
                     {#if trait.tier}<span>{trait.tier}</span>{:else if trait.rarity!==undefined}<span>{trait.rarity}%</span>{/if}
                   </div>
