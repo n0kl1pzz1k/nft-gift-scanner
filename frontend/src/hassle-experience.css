@@ -1253,3 +1253,42 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   font-weight:500!important;
   letter-spacing:0!important;
 }
+
+
+/* Asset trait metadata is part of the collectible, but its frame stays quiet. */
+.asset-card-traits { gap:8px!important; margin:12px 0 4px!important; }
+.asset-card-trait {
+  gap:6px!important;
+  padding:6px 8px!important;
+  border:1px solid var(--hassle-line)!important;
+  border-radius:8px!important;
+  background:var(--hassle-raised)!important;
+  color:var(--hassle-text-secondary)!important;
+  font-size:11px!important;
+}
+.asset-card-trait small,.asset-card-trait em,.asset-trait-chip em {
+  color:var(--hassle-muted)!important;
+  font-size:11px!important;
+  font-weight:500!important;
+  letter-spacing:0!important;
+}
+.asset-card-trait b,.asset-detail-trait strong { color:var(--hassle-text)!important; font-size:11px!important; font-weight:600!important; }
+.asset-detail-traits-heading {
+  color:var(--hassle-muted)!important;
+  font-size:11px!important;
+  font-weight:500!important;
+  letter-spacing:0!important;
+  text-transform:none!important;
+}
+.asset-detail-trait {
+  gap:8px!important;
+  padding:12px!important;
+  border:1px solid var(--hassle-line)!important;
+  border-radius:12px!important;
+  background:var(--hassle-raised)!important;
+}
+.asset-detail-trait small,.asset-detail-trait span { font-size:11px!important; font-weight:500!important; letter-spacing:0!important; }
+@media(max-width:620px) {
+  .asset-detail-traits-heading,.asset-detail-trait small,.asset-detail-trait span,
+  .asset-card-trait b,.asset-card-trait small,.asset-card-trait em { font-size:11px!important; }
+}
