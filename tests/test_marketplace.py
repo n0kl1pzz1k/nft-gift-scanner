@@ -165,7 +165,7 @@ class SharedMarketplaceTests(unittest.TestCase):
                 title=title,
                 asset_type="gift",
                 image_url="",
-                verification_method="ton_connect_proof",
+                verification_method="telegram_gift_owner",
                 verification_reference=f"gram-balance-checkout-reference-{suffix}",
             ))
 
@@ -182,17 +182,18 @@ class SharedMarketplaceTests(unittest.TestCase):
             "PAYMENT_SUPPORT_CONTACT": "@hassle_support",
         }):
             listings = []
-            for asset, price in zip(assets, ("1.25", "9")):
-                listing = self.client.post(
-                    "/api/marketplace/orders",
-                    headers=seller_headers,
-                    json={
-                        "kind": "listing", "asset_id": asset["id"],
-                        "title": asset["title"], "price": price, "currency": "TON",
-                    },
-                )
-                self.assertEqual(listing.status_code, 201, listing.text)
-                listings.append(listing.json()["item"]["id"])
+            with patch("marketplace.get_telegram_business_gift_ref", return_value={"owned_gift_id": "test-gift", "business_connection_id": "test-connection"}):
+                for asset, price in zip(assets, ("1.25", "9")):
+                    listing = self.client.post(
+                        "/api/marketplace/orders",
+                        headers=seller_headers,
+                        json={
+                            "kind": "listing", "asset_id": asset["id"],
+                            "title": asset["title"], "price": price, "currency": "TON",
+                        },
+                    )
+                    self.assertEqual(listing.status_code, 201, listing.text)
+                    listings.append(listing.json()["item"]["id"])
 
             deals = []
             for index, order_id in enumerate(listings):
