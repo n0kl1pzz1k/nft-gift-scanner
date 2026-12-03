@@ -203,3 +203,49 @@ export function buildNftCustodyTransferTransaction(
     }],
   };
 }
+
+
+/** Buyer wallet checkout: the sale contract settles seller, marketplace and royalty on-chain. */
+export function buildSalePurchaseTransaction(
+  saleAddress: string,
+  priceNano: bigint,
+  validUntil: number,
+  queryId = 0n,
+): TonConnectTransaction {
+  if (priceNano <= 0n) throw new Error("Sale price must be positive");
+  if (queryId < 0n || queryId >= 2n ** 64n) throw new Error("Purchase query ID must fit uint64");
+  if (!Number.isSafeInteger(validUntil) || validUntil <= Math.floor(Date.now() / 1000)) {
+    throw new Error("Sale purchase request has expired");
+  }
+  return {
+    validUntil,
+    network: TON_MAINNET_NETWORK,
+    messages: [{
+      address: Address.parse(saleAddress).toString({ bounceable: true, urlSafe: true }),
+      // V4R1 requires price + 0.1 TON for execution gas.
+      amount: (priceNano + 100_000_000n).toString(),
+      payload: beginCell().storeUint(0x2, 32).storeUint(queryId, 64).endCell().toBoc().toString("base64"),
+    }],
+  };
+}
+
+/** Seller cancellation returns the NFT to the recorded seller owner address. */
+export function buildSaleCancelTransaction(
+  saleAddress: string,
+  validUntil: number,
+  queryId = 0n,
+): TonConnectTransaction {
+  if (queryId < 0n || queryId >= 2n ** 64n) throw new Error("Cancel query ID must fit uint64");
+  if (!Number.isSafeInteger(validUntil) || validUntil <= Math.floor(Date.now() / 1000)) {
+    throw new Error("Sale cancellation request has expired");
+  }
+  return {
+    validUntil,
+    network: TON_MAINNET_NETWORK,
+    messages: [{
+      address: Address.parse(saleAddress).toString({ bounceable: true, urlSafe: true }),
+      amount: "100000000",
+      payload: beginCell().storeUint(0x3, 32).storeUint(queryId, 64).endCell().toBoc().toString("base64"),
+    }],
+  };
+}
