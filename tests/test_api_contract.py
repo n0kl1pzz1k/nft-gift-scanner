@@ -194,5 +194,32 @@ class ApiContractTests(unittest.TestCase):
         self.assertIn("X-Telegram-Init-Data", cors.kwargs["allow_headers"])
 
 
+    def test_security_headers_cover_api_errors_and_cors_preflight(self):
+        client = TestClient(app)
+        response = client.get("/api/security-header-probe")
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(response.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(response.headers.get("Referrer-Policy"), "no-referrer")
+        self.assertEqual(
+            response.headers.get("Permissions-Policy"),
+            "camera=(), microphone=(), geolocation=(), payment=()",
+        )
+        self.assertEqual(response.headers.get("Cache-Control"), "no-store")
+
+        preflight = client.options(
+            "/api/security-header-probe",
+            headers={
+                "Origin": "https://hassle-nft-market.fj7kmzkhn9.workers.dev",
+                "Access-Control-Request-Method": "POST",
+            },
+        )
+        self.assertEqual(preflight.status_code, 200)
+        self.assertEqual(preflight.headers.get("X-Content-Type-Options"), "nosniff")
+        self.assertEqual(preflight.headers.get("X-Frame-Options"), "DENY")
+        self.assertEqual(preflight.headers.get("Cache-Control"), "no-store")
+        client.close()
+
+
 if __name__ == "__main__":
     unittest.main()
