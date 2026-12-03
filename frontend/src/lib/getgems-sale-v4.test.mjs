@@ -4,7 +4,7 @@ import { Address, Cell, contractAddress } from "@ton/core";
 import {
   GETGEMS_FIXPRICE_V4R1_CODE_HASH,
   prepareGetgemsFixedPriceSale,
-  buildNftTransferToSalePayload,
+  buildNftTransferToSalePayload,\n  buildSaleDeployTransaction,\n  buildNftCustodyTransferTransaction,\n  SALE_DEPLOY_VALUE_NANO,\n  NFT_CUSTODY_TRANSFER_VALUE_NANO,
 } from "./getgems-sale-v4.ts";
 
 const config = {
@@ -65,4 +65,44 @@ test("rejects invalid prices and fee combinations before deriving an address", (
     marketplaceFeePercent: 0.8,
     royaltyPercent: 0.3,
   }));
+});
+
+test("sale deployment and NFT custody are separate mainnet wallet steps", () => {
+  const prepared = prepareGetgemsFixedPriceSale(config);
+  const validUntil = Math.floor(Date.now() / 1000) + 300;
+  const deploy = buildSaleDeployTransaction(prepared, validUntil);
+  assert.equal(deploy.network, "-239");
+  assert.equal(deploy.messages.length, 1);
+  assert.equal(deploy.messages[0].address, prepared.address);
+  assert.equal(deploy.messages[0].amount, SALE_DEPLOY_VALUE_NANO);
+  assert.equal(deploy.messages[0].stateInit, prepared.stateInitBoc);
+  assert.equal(deploy.messages[0].payload, prepared.deployBodyBoc);
+
+  const custody = buildNftCustodyTransferTransaction(
+    prepared,
+    config.nftAddress,
+    config.marketplaceAddress,
+    validUntil,
+  );
+  assert.equal(custody.network, "-239");
+  assert.equal(custody.messages.length, 1);
+  assert.equal(Address.parse(custody.messages[0].address).toRawString(), Address.parse(config.nftAddress).toRawString());
+  assert.equal(custody.messages[0].amount, NFT_CUSTODY_TRANSFER_VALUE_NANO);
+  assert.equal(custody.messages[0].stateInit, undefined);
+  const body = Cell.fromBase64(custody.messages[0].payload).beginParse();
+  assert.equal(body.loadUint(32), 0x5fcc3d14);
+  body.loadUintBig(64);
+  assert.equal(body.loadAddress()?.toRawString(), Address.parse(prepared.address).toRawString());
+});
+
+test("sale deployment rejects expired requests and insufficient attached value", () => {
+  const prepared = prepareGetgemsFixedPriceSale(config);
+  assert.throws(() => buildSaleDeployTransaction(prepared, 1));
+  assert.throws(() => buildSaleDeployTransaction(prepared, Math.floor(Date.now() / 1000) + 300, "1"));
+});
+
+test("NFT custody transfer rejects expired requests and malformed addresses", () => {
+  const prepared = prepareGetgemsFixedPriceSale(config);
+  assert.throws(() => buildNftCustodyTransferTransaction(prepared, config.nftAddress, config.marketplaceAddress, 1));
+  assert.throws(() => buildNftCustodyTransferTransaction(prepared, "not-an-address", config.marketplaceAddress, Math.floor(Date.now() / 1000) + 300));
 });
