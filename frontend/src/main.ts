@@ -2,6 +2,7 @@ import { mount } from 'svelte';
 import App from './App.svelte';
 import './app.css';
 import './premium.css';
+// Load the HASSLE presentation layer last so visual tokens win without changing app behavior.
 import './hassle-experience.css';
 
 const targetElement = document.getElementById('app');
