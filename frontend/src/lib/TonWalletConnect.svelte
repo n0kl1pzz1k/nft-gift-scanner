@@ -555,19 +555,19 @@
   .ton-wallet-connect { display: grid; gap: 8px; width: 100%; }
   .ton-wallet-button {
     display: flex; align-items: center; justify-content: center; gap: 10px;
-    width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid rgba(80, 210, 190, .3);
+    width: 100%; min-height: 48px; padding: 0 16px; border: 1px solid rgba(197,214,222, .3);
     border-radius: 15px; color: #dffcf7; background: linear-gradient(120deg, rgba(29, 133, 120, .28), rgba(26, 77, 111, .35));
-    font: inherit; font-weight: 700; cursor: pointer; transition: transform .2s ease, border-color .2s ease;
+    font: inherit; font-weight: 600; cursor: pointer; transition: transform .2s ease, border-color .2s ease;
   }
   .ton-wallet-button:active { transform: scale(.985); }
   .ton-wallet-button:disabled { opacity: .55; cursor: wait; }
   .ton-wallet-verified { display: flex; align-items: center; gap: 10px; min-width: 0; }
-  .ton-wallet-check { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; color: #071b17; background: #5de0be; font-weight: 900; }
+  .ton-wallet-check { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; border-radius: 50%; color: #071b17; background: #c5d6de; font-weight: 600; }
   .ton-wallet-address { display: grid; gap: 2px; min-width: 0; }
   .ton-wallet-address strong { color: #dffcf7; font-size: 13px; }
   .ton-wallet-address small { color: rgba(222, 239, 244, .58); font-size: 11px; overflow-wrap: anywhere; }
-  .ton-wallet-network { margin-left: auto; color: #65d9c5; font-size: 11px; font-weight: 800; letter-spacing: .08em; }
-  .ton-wallet-disconnect { border: 1px solid rgba(255, 154, 154, .28); border-radius: 10px; padding: 7px 10px; color: #ffaaaa; background: rgba(120, 35, 45, .18); font: inherit; font-size: 11px; font-weight: 700; cursor: pointer; }
+  .ton-wallet-network { margin-left: auto; color: #c5d6de; font-size: 11px; font-weight: 600; letter-spacing: .08em; }
+  .ton-wallet-disconnect { border: 1px solid rgba(255, 154, 154, .28); border-radius: 10px; padding: 7px 10px; color: #ffaaaa; background: rgba(120, 35, 45, .18); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
   .ton-wallet-disconnect:disabled { opacity: .55; cursor: wait; }
   .ton-wallet-message { margin: 0; color: rgba(221, 238, 242, .68); font-size: 12px; line-height: 1.45; }
   .ton-wallet-message.ton-wallet-error { color: #ff9a9a; }
