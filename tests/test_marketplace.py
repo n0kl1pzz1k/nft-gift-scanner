@@ -129,7 +129,14 @@ class SharedMarketplaceTests(unittest.TestCase):
 
         # Production Telegram Mini Apps must never expose crypto or internal
         # GRAM checkout for digital goods, even if every legacy feature flag is on.
-        with patch.dict(os.environ, {"APP_ENV": "production"}):
+        with patch.dict(os.environ, {
+            "APP_ENV": "production",
+            "HASSLE_STARS_CHECKOUT_ENABLED": "1",
+            "HASSLE_STARS_CUSTODY_ACKNOWLEDGED": "1",
+            "HASSLE_STARS_PAYOUT_MODE": "internal_xtr_credit",
+            "BOT_TOKEN": "test-bot-token",
+            "PAYMENT_SUPPORT_CONTACT": "@hassle_support",
+        }):
             self.assertFalse(marketplace._checkout_enabled_for_order("TON", "ton_nft", "verified"))
             self.assertFalse(marketplace._checkout_enabled_for_order("TON", "telegram_gift", "verified"))
             self.assertFalse(marketplace._gram_balance_checkout_enabled_for_order("TON", "ton_nft", "verified"))
