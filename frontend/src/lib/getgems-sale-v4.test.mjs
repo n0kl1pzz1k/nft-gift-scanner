@@ -139,3 +139,25 @@ test("purchase and cancellation reject invalid inputs", () => {
   assert.throws(() => buildSalePurchaseTransaction("0:" + "55".repeat(32), 1n, validUntil, 2n ** 64n));
   assert.throws(() => buildSaleCancelTransaction("invalid", validUntil));
 });
+
+test("sale StateInit data matches the upstream V4R1 storage layout", () => {
+  const sale = prepareGetgemsFixedPriceSale(config);
+  const data = sale.stateInit.data.beginParse();
+  assert.equal(data.loadBit(), false); // is_complete
+  assert.equal(data.loadAddress()?.toRawString(), Address.parse(config.marketplaceAddress).toRawString());
+  assert.equal(data.loadMaybeAddress(), null); // seller is set only by ownership_assigned
+  assert.equal(data.loadCoins(), config.priceNano);
+  assert.equal(data.loadUint(32), 0);
+  assert.equal(data.loadUintBig(64), 0n);
+
+  const staticData = data.loadRef().beginParse();
+  assert.equal(staticData.loadAddress()?.toRawString(), Address.parse(config.marketplaceFeeAddress).toRawString());
+  assert.equal(staticData.loadAddress()?.toRawString(), Address.parse(config.royaltyAddress).toRawString());
+  assert.equal(staticData.loadUint(17), 2500);
+  assert.equal(staticData.loadUint(17), 5000);
+  assert.equal(staticData.loadAddress()?.toRawString(), Address.parse(config.nftAddress).toRawString());
+  assert.equal(staticData.loadUint(32), config.createdAt);
+
+  assert.equal(data.loadBit(), false); // empty Jetton price dictionary
+  assert.equal(data.loadBit(), false); // no optional public key
+});
