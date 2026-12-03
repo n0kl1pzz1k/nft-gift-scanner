@@ -1690,6 +1690,10 @@ def _order_dict(row: sqlite3.Row, current_user_id: str | None = None) -> dict[st
         "buy_now_enabled": (
             row["kind"] == "listing" and row["status"] == "active"
             and not (current_user_id is not None and row["user_id"] == current_user_id)
+            and not (
+                row["asset_source"] == "ton_nft"
+                and not _test_ton_owner_recheck_skipped()
+            )
             and _checkout_enabled_for_order(
                 row["currency"],
                 row["asset_source"] if "asset_source" in row.keys() else None,
