@@ -1351,3 +1351,8 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .market-app .market-kpi strong { font-weight:600!important; }
 .market-app small,.market-app .eyebrow,.market-app .asset-owner,
 .market-app .asset-id,.market-app .order-kind { font-weight:500!important; }
+
+.market-app button { font-weight:500!important; }
+.market-app .search-button,.market-app .publish-button,.market-app .ton-primary,
+.market-app .asset-buy-now,.market-app .legal-consent-submit,
+.market-app .asset-offer-button { font-weight:600!important; }
