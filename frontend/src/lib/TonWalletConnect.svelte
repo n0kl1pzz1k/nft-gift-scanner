@@ -457,7 +457,7 @@
 <div class="ton-wallet-connect">
   {#if status === 'verified' && address}
     <div class="ton-wallet-verified">
-      <span class="ton-wallet-check">✓</span>
+      <span class="ton-wallet-check" aria-hidden="true"><svg viewBox="0 0 20 20" fill="none"><path d="m4.5 10 3.2 3.2L15.5 5.8"/></svg></span>
       <div class="ton-wallet-address">
         <strong>{copy.verified}</strong>
         <small>{address.slice(0, 8)}…{address.slice(-8)}</small>
