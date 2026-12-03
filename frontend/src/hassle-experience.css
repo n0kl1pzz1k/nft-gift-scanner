@@ -1206,3 +1206,50 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .profile-main .profile-balance-values small,
   .profile-main .profile-wallet-link .ton-wallet-button { font-size:11px!important; }
 }
+
+
+/* Wallet controls use the same quiet secondary treatment as the profile. */
+.ton-wallet-button {
+  color:var(--hassle-text)!important;
+  background:var(--hassle-raised)!important;
+  border:1px solid var(--hassle-line)!important;
+  border-radius:10px!important;
+  box-shadow:none!important;
+  font-weight:500!important;
+  transition:background-color 140ms ease,border-color 140ms ease,color 140ms ease!important;
+}
+.ton-wallet-button:hover {
+  color:var(--hassle-text)!important;
+  background:var(--hassle-active)!important;
+  border-color:rgba(197,214,222,.24)!important;
+  box-shadow:none!important;
+}
+.ton-wallet-button:active { transform:translateY(1px)!important; }
+.ton-wallet-check {
+  display:grid!important;
+  place-items:center!important;
+  width:28px!important;
+  height:28px!important;
+  flex:0 0 28px!important;
+  border:1px solid rgba(168,201,179,.32)!important;
+  border-radius:50%!important;
+  color:#a8c9b3!important;
+  background:rgba(168,201,179,.1)!important;
+  font-size:0!important;
+}
+.ton-wallet-check svg {
+  display:block!important;
+  width:16px!important;
+  height:16px!important;
+  fill:none!important;
+  stroke:currentColor!important;
+  stroke-width:1.6!important;
+  stroke-linecap:round!important;
+  stroke-linejoin:round!important;
+}
+.ton-wallet-network {
+  color:var(--hassle-secondary)!important;
+  font-size:11px!important;
+  font-weight:500!important;
+  letter-spacing:0!important;
+}
