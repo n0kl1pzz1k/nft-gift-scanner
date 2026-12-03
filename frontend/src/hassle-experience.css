@@ -1004,3 +1004,168 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important; }
 }
+
+
+/* Final mobile profile correction: keep identity, verification and wallet controls
+   in stable grid areas so nothing collides at narrow Telegram viewport widths. */
+.profile-main {
+  display:grid!important;
+  grid-template-columns:44px minmax(0,1fr) minmax(152px,184px)!important;
+  grid-template-areas:"avatar identity tools" "avatar status tools"!important;
+  align-items:center!important;
+  min-width:0!important;
+  width:100%!important;
+  column-gap:12px!important;
+  row-gap:6px!important;
+}
+.profile-main>.profile-avatar { grid-area:avatar!important; }
+.profile-main>div:nth-child(2) { grid-area:identity!important; min-width:0!important; }
+.profile-main>.telegram-verified-state,
+.profile-main>.publish-button { grid-area:status!important; justify-self:start!important; align-self:start!important; }
+.profile-main>.profile-side-tools {
+  grid-area:tools!important;
+  min-width:0!important;
+  width:100%!important;
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr)!important;
+  align-content:center!important;
+  gap:8px!important;
+}
+.profile-main .profile-balance-chip {
+  display:flex!important;
+  align-items:center!important;
+  justify-content:flex-start!important;
+  min-width:0!important;
+  width:100%!important;
+  min-height:40px!important;
+  padding:6px 8px!important;
+  gap:7px!important;
+  overflow:hidden!important;
+}
+.profile-main .profile-balance-token {
+  display:grid!important;
+  place-items:center!important;
+  flex:0 0 24px!important;
+  width:24px!important;
+  height:24px!important;
+}
+.profile-main .profile-balance-token svg {
+  display:block!important;
+  width:22px!important;
+  height:22px!important;
+  flex:0 0 22px!important;
+}
+.profile-main .profile-balance-values {
+  display:grid!important;
+  min-width:0!important;
+  flex:1 1 auto!important;
+  gap:2px!important;
+  overflow:hidden!important;
+}
+.profile-main .profile-balance-values strong {
+  display:block!important;
+  min-width:0!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  white-space:nowrap!important;
+  font-size:13px!important;
+  line-height:1.2!important;
+}
+.profile-main .profile-balance-values small {
+  display:block!important;
+  overflow:hidden!important;
+  text-overflow:ellipsis!important;
+  white-space:nowrap!important;
+  font-size:10px!important;
+  line-height:1.2!important;
+}
+.profile-main .profile-balance-chevron { flex:0 0 auto!important; }
+.profile-main .profile-wallet-link { min-width:0!important; width:100%!important; }
+.profile-main .profile-wallet-link .ton-wallet-button {
+  display:flex!important;
+  justify-content:center!important;
+  align-items:center!important;
+  width:100%!important;
+  min-width:0!important;
+  min-height:36px!important;
+  padding:6px 8px!important;
+  white-space:normal!important;
+  line-height:1.25!important;
+  font-size:11px!important;
+}
+.profile-main .profile-wallet-link .ton-wallet-address { min-width:0!important; overflow-wrap:anywhere!important; }
+.profile-main .profile-wallet-link .ton-wallet-message { overflow-wrap:anywhere!important; }
+.profile-heading { display:flex!important; align-items:flex-end!important; justify-content:space-between!important; gap:12px!important; }
+.profile-heading-user { max-width:45%!important; overflow:hidden!important; text-overflow:ellipsis!important; white-space:nowrap!important; }
+.profile-inventory-card { min-width:0!important; }
+.profile-asset-row { min-width:0!important; }
+.profile-asset-copy { min-width:0!important; }
+.profile-asset-copy strong,.profile-asset-copy small { overflow-wrap:anywhere!important; }
+
+@media(max-width:560px) {
+  .profile-main {
+    grid-template-columns:40px minmax(0,1fr) 128px!important;
+    grid-template-areas:"avatar identity tools" "avatar status tools"!important;
+    column-gap:8px!important;
+    row-gap:5px!important;
+    padding:12px!important;
+  }
+  .profile-main>.profile-avatar { width:40px!important; height:40px!important; }
+  .profile-main h2 { font-size:15px!important; line-height:1.25!important; }
+  .profile-main p { margin-top:3px!important; font-size:11px!important; line-height:1.35!important; }
+  .profile-main .profile-balance-chip { min-height:38px!important; padding:5px 6px!important; gap:5px!important; }
+  .profile-main .profile-balance-token { flex-basis:22px!important; width:22px!important; height:22px!important; }
+  .profile-main .profile-balance-token svg { width:20px!important; height:20px!important; flex-basis:20px!important; }
+  .profile-main .profile-balance-values strong { font-size:12px!important; }
+  .profile-main .profile-wallet-link .ton-wallet-button { min-height:34px!important; font-size:10px!important; }
+}
+@media(max-width:380px) {
+  .profile-main {
+    grid-template-columns:36px minmax(0,1fr) 112px!important;
+    column-gap:6px!important;
+    padding:10px!important;
+  }
+  .profile-main>.profile-avatar { width:36px!important; height:36px!important; }
+  .profile-main .profile-balance-chip { padding:4px!important; gap:4px!important; }
+  .profile-main .profile-balance-token { flex-basis:20px!important; width:20px!important; height:20px!important; }
+  .profile-main .profile-balance-token svg { width:18px!important; height:18px!important; flex-basis:18px!important; }
+}
+
+/* Remove decorative blue gradients from the secondary auction and activity surfaces.
+   Collectible artwork remains the only intentionally rich visual. */
+.auction-intro-card {
+  background:var(--hassle-surface)!important;
+  border:1px solid var(--hassle-line)!important;
+  border-radius:16px!important;
+  box-shadow:none!important;
+}
+.auction-emblem {
+  background:var(--hassle-raised)!important;
+  border:1px solid var(--hassle-line)!important;
+  border-radius:14px!important;
+  color:var(--hassle-secondary)!important;
+  box-shadow:none!important;
+}
+.auction-emblem svg { width:28px!important; height:28px!important; stroke:currentColor!important; stroke-width:1.5!important; }
+.auction-status {
+  border:1px solid var(--hassle-line)!important;
+  border-radius:8px!important;
+  background:var(--hassle-raised)!important;
+  color:var(--hassle-secondary)!important;
+  letter-spacing:0!important;
+  font-weight:500!important;
+}
+.market-activity-kpis .market-kpi,
+.market-collections-panel,
+.market-longterm-stats>div {
+  background:var(--hassle-surface)!important;
+  border:1px solid var(--hassle-line)!important;
+  border-radius:14px!important;
+  box-shadow:none!important;
+}
+.market-activity-kpis .market-kpi-primary { background:var(--hassle-raised)!important; }
+.market-kpi strong,.market-collection-metric strong,.market-longterm-stats strong { color:var(--hassle-text)!important; font-weight:600!important; }
+.market-period-label { color:var(--hassle-muted)!important; text-transform:none!important; letter-spacing:0!important; font-size:11px!important; }
+.market-period-label>span { background:var(--hassle-muted)!important; box-shadow:none!important; }
+.market-collections-heading .eyebrow { text-transform:none!important; letter-spacing:0!important; }
+.market-collections-empty,.market-data-footnote { color:var(--hassle-muted)!important; }
