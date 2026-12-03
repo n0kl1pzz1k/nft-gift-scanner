@@ -87,7 +87,7 @@
     background:linear-gradient(145deg,#30a1f5 0%,#147fc7 58%,#0863a7 100%);
     backface-visibility:hidden;
   }
-  .boot-gram-mark {
+  :global(.boot-gram-mark) {
     display:block;
     width:62%;
     height:62%;

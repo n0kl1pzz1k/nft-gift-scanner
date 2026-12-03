@@ -1292,3 +1292,67 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   .asset-detail-traits-heading,.asset-detail-trait small,.asset-detail-trait span,
   .asset-card-trait b,.asset-card-trait small,.asset-card-trait em { font-size:11px!important; }
 }
+
+
+/* Final cross-screen cleanup: no secondary chrome keeps the old blue/violet washes. */
+.market-app .state-panel,
+.market-app .inventory-connect-panel,
+.market-app .business-connection-card,
+.market-app .public-seller-card,
+.market-app .notification-card,
+.market-app .activity-card {
+  color:var(--hassle-text)!important;
+  background:var(--hassle-surface)!important;
+  border:1px solid var(--hassle-line)!important;
+  box-shadow:none!important;
+}
+.market-app .mobile-nav button.active {
+  color:var(--hassle-text)!important;
+  background:var(--hassle-active)!important;
+  border-radius:10px!important;
+  box-shadow:none!important;
+}
+.market-app .asset-offer-button {
+  color:var(--hassle-accent-ink)!important;
+  background:var(--hassle-accent)!important;
+  border:1px solid transparent!important;
+  border-radius:10px!important;
+  box-shadow:none!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  letter-spacing:0!important;
+}
+.market-app .asset-offer-button:hover:not(:disabled) {
+  background:#d7e3e8!important;
+  box-shadow:none!important;
+}
+.market-app .asset-details-button {
+  color:var(--hassle-secondary)!important;
+  background:var(--hassle-raised)!important;
+  border:1px solid var(--hassle-line)!important;
+  box-shadow:none!important;
+  font-weight:500!important;
+}
+.market-app .offer-unavailable-state {
+  background:var(--hassle-surface)!important;
+  border:1px solid rgba(198,166,112,.22)!important;
+  border-radius:12px!important;
+  box-shadow:none!important;
+}
+.market-app .offer-unavailable-state strong { color:#d5bd91!important; font-weight:600!important; }
+.market-app .offer-unavailable-state p { color:var(--hassle-secondary)!important; }
+.market-app h1,.market-app h2,.market-app h3,
+.market-app strong,.market-app b { font-weight:600!important; }
+.market-app button,.market-app label { font-weight:500; }
+.market-app .asset-title-row h3,
+.market-app .order-main h3,
+.market-app .verified-inventory-title-row strong,
+.market-app .profile-asset-copy strong,
+.market-app .market-kpi strong { font-weight:600!important; }
+.market-app small,.market-app .eyebrow,.market-app .asset-owner,
+.market-app .asset-id,.market-app .order-kind { font-weight:500!important; }
+
+.market-app button { font-weight:500!important; }
+.market-app .search-button,.market-app .publish-button,.market-app .ton-primary,
+.market-app .asset-buy-now,.market-app .legal-consent-submit,
+.market-app .asset-offer-button { font-weight:600!important; }
