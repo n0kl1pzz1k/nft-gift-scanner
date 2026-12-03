@@ -371,7 +371,7 @@ def test_postgres_ownership_transfer_rolls_back_then_cancels_stale_listing():
             })
 
             asset = marketplace.register_verified_asset(
-                source="ton_nft",
+                source="telegram_gift",
                 external_asset_id="ton-nft-transfer-atomicity",
                 owner_telegram_id="101",
                 title="Original verified gift",
@@ -579,7 +579,7 @@ def test_postgres_concurrent_duplicate_offers_are_serialized_per_listing():
                 "id": "303", "username": "outsider", "first_name": "Outsider",
             })
             asset = marketplace.register_verified_asset(
-                source="ton_nft",
+                source="telegram_gift",
                 external_asset_id="ton-nft-concurrent-offer",
                 owner_telegram_id="101",
                 title="Verified concurrency gift",
@@ -955,7 +955,7 @@ def test_postgres_concurrent_duplicate_deal_cancellations_release_reservation_on
                 "id": "303", "username": "outsider", "first_name": "Outsider",
             })
             asset = marketplace.register_verified_asset(
-                source="ton_nft",
+                source="telegram_gift",
                 external_asset_id="ton-nft-deal-cancel-idempotency",
                 owner_telegram_id="101",
                 title="Verified deal cancellation gift",
