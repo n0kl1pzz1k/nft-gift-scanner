@@ -802,3 +802,205 @@ textarea:focus-visible, select:focus-visible {
     transition-duration: .01ms !important;
   }
 }
+
+
+/* Final Unslop pass: nine deliberate layers, in the order defined by the skill.
+   Direction: HASSLE is a Telegram NFT marketplace for collectible gifts, usernames
+   and +888 numbers. Character: exact, technical, restrained. World: graphite,
+   dark metal and on-chain collectibles. Moments: real gift artwork and the GRAM
+   coin. Signature: verified ownership metadata beside the circular GRAM mark.
+   Adapted from Unslop by Damir Sokolovsky, CC BY 4.0. */
+
+/* 1. Spacing */
+:root {
+  --hassle-bg:#0e1012; --hassle-surface:#15181b; --hassle-raised:#1b1f22;
+  --hassle-active:#22282c; --hassle-line:rgba(235,240,243,.085);
+  --hassle-text:#edf0f2; --hassle-secondary:#b7c0c5; --hassle-muted:#929da3;
+  --hassle-accent:#c5d6de; --hassle-accent-ink:#111619;
+  --hassle-control-radius:10px; --hassle-card-radius:16px;
+}
+.main-content { width:100%; max-width:1500px; padding:0 24px 32px!important; }
+.side-nav { gap:4px!important; margin-top:12px!important; }
+.nav-item { min-height:36px!important; padding:8px 12px!important; gap:10px!important; border-radius:10px!important; }
+.market-heading-row { gap:16px!important; margin:24px 0 16px!important; }
+.market-live-stats { gap:8px!important; margin:0 0 16px!important; }
+.market-live-stats>div { padding:12px!important; border-radius:12px!important; }
+.market-category-rail { gap:8px!important; margin:0 0 16px!important; padding:0 0 4px!important; }
+.market-category-rail button { min-height:36px!important; padding:0 14px!important; border-radius:18px!important; }
+.market-toolbar { gap:8px!important; margin-bottom:16px!important; }
+.asset-grid,.asset-grid-skeleton { gap:16px!important; }
+.asset-card-content { padding:16px!important; }
+.profile-tabs { gap:4px!important; padding:4px!important; border-radius:12px!important; }
+.profile-tabs button { min-height:40px!important; gap:8px!important; border-radius:9px!important; }
+.profile-layout { gap:16px!important; }
+.profile-card,.profile-inventory-card { padding:20px!important; border-radius:16px!important; }
+.profile-main { gap:12px!important; }
+.profile-stats-grid { gap:8px!important; grid-template-columns:minmax(1.2fr,1.3fr) repeat(3,minmax(0,1fr))!important; }
+.profile-stats-grid .account-stat { min-height:68px; padding:12px!important; }
+.profile-import-actions { gap:8px!important; margin:16px 0 12px!important; }
+.profile-import-button { min-height:40px!important; padding:8px 12px!important; border-radius:10px!important; }
+@media(max-width:900px){
+  .main-content { padding:0 16px calc(88px + env(safe-area-inset-bottom))!important; }
+  .asset-grid,.asset-grid-skeleton { gap:12px!important; }
+  .profile-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+}
+@media(max-width:380px){
+  .main-content { padding-left:12px!important; padding-right:12px!important; }
+  .profile-card,.profile-inventory-card { padding:16px!important; }
+}
+
+/* 2. Color */
+html,body { background:var(--hassle-bg)!important; color:var(--hassle-text)!important; }
+body { background-image:none!important; }
+.market-app { background:var(--hassle-bg)!important; color:var(--hassle-text)!important; }
+.sidebar,.topbar,.mobile-nav { background:#111416!important; border-color:var(--hassle-line)!important; box-shadow:none!important; backdrop-filter:none!important; }
+.sidebar { border-right:1px solid var(--hassle-line)!important; }
+.brand { color:var(--hassle-text)!important; }
+.brand small,.sidebar-version,.nav-caption,.crumb,.eyebrow { color:var(--hassle-muted)!important; }
+.nav-item { color:var(--hassle-secondary)!important; background:transparent!important; border-color:transparent!important; box-shadow:none!important; }
+.nav-item:hover,.nav-item.active { color:var(--hassle-text)!important; background:var(--hassle-active)!important; border-color:var(--hassle-line)!important; box-shadow:none!important; }
+.profile-card,.profile-inventory-card,.create-form,.create-aside,.order-card,.account-stat,
+.notification-card,.activity-card,.moderation-card,.wallet-card,.gram-profile-card,
+.gift-card,.asset-card,.collection-tile {
+  color:var(--hassle-text)!important; background:var(--hassle-surface)!important;
+  border:1px solid var(--hassle-line)!important; box-shadow:none!important;
+}
+.profile-card h2,.profile-inventory-card h2,.create-form h2,.market-heading-row h2,
+.section-title h2,.page-heading h1 { color:var(--hassle-text)!important; background:none!important; -webkit-text-fill-color:currentColor!important; text-shadow:none!important; }
+.profile-card p,.profile-handle,.profile-inventory-heading small,.market-live-stats span,
+.account-stat small,.asset-owner,.order-main p,.market-heading-row p { color:var(--hassle-secondary)!important; }
+.profile-main .profile-balance-chip { color:var(--hassle-text)!important; background:var(--hassle-raised)!important; border:1px solid var(--hassle-line)!important; box-shadow:none!important; }
+.profile-main .profile-balance-values strong { color:var(--hassle-text)!important; }
+.profile-main .profile-balance-values small { color:var(--hassle-muted)!important; }
+.profile-tabs { background:#111416!important; border:1px solid var(--hassle-line)!important; box-shadow:none!important; }
+.profile-tabs button { color:var(--hassle-secondary)!important; background:transparent!important; box-shadow:none!important; }
+.profile-tabs button.active { color:var(--hassle-text)!important; background:var(--hassle-active)!important; border-color:var(--hassle-line)!important; box-shadow:inset 0 1px rgba(255,255,255,.04)!important; }
+.profile-tabs button small { color:var(--hassle-secondary)!important; background:#30373b!important; }
+.market-live-stats>div,.market-search,.market-toolbar,.market-category-rail button,
+.filter-open-button,.profile-import-button,.inventory-filter-group button,
+.refresh-button,.load-more,.asset-details-button { background:var(--hassle-raised)!important; border-color:var(--hassle-line)!important; box-shadow:none!important; }
+.market-category-rail button { color:var(--hassle-secondary)!important; }
+.market-category-rail button.chosen,.inventory-filter-group button.active { color:var(--hassle-text)!important; background:var(--hassle-active)!important; border-color:rgba(197,214,222,.35)!important; }
+.search-button,.publish-button,.ton-primary,.asset-buy-now,.legal-consent-submit { color:var(--hassle-accent-ink)!important; background:var(--hassle-accent)!important; border:1px solid transparent!important; box-shadow:none!important; }
+.search-button:hover,.publish-button:hover,.ton-primary:hover,.asset-buy-now:hover,.legal-consent-submit:hover { background:#d7e3e8!important; box-shadow:none!important; }
+.form-input,.filter-input,.search-field,input,select,textarea { color:var(--hassle-text)!important; background:#111416!important; border-color:var(--hassle-line)!important; box-shadow:none!important; }
+.form-input:focus,.filter-input:focus,.search-field:focus-within,input:focus-visible,select:focus-visible,textarea:focus-visible { border-color:rgba(197,214,222,.48)!important; box-shadow:none!important; }
+.status-active,.telegram-verified-state { color:#a8c9b3!important; }
+.status-cancelled,.form-error { color:#d7a4a4!important; }
+.modal-backdrop,.hassle-sheet-backdrop { background:rgba(5,7,8,.78)!important; backdrop-filter:blur(8px)!important; }
+.sell-modal,.hassle-info-sheet,.gift-modal { color:var(--hassle-text)!important; background:var(--hassle-surface)!important; border-color:var(--hassle-line)!important; box-shadow:0 18px 48px rgba(0,0,0,.32)!important; }
+
+/* 3. Icons */
+.nav-item .nav-icon,.profile-tabs .tab-icon { display:grid; place-items:center; width:20px; height:20px; flex:0 0 20px; }
+.nav-item .nav-icon svg,.profile-tabs .tab-icon svg { display:block; width:18px!important; height:18px!important; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round; }
+.telegram-verified-state { display:inline-flex; align-items:center; gap:6px; }
+.telegram-verified-state svg { width:16px; height:16px; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; }
+.asset-favorite svg { width:18px; height:18px; stroke:currentColor; stroke-width:1.5; fill:none; }
+
+/* 4. Copy */
+.brand small,.sidebar-version,.nav-caption,.eyebrow,.asset-type-pill,
+.asset-card-trait small,.asset-card-trait em,.profile-premium,.order-kind,
+.market-live-stats span { text-transform:none!important; letter-spacing:0!important; }
+.profile-premium { display:inline-flex!important; padding:3px 8px!important; border:1px solid var(--hassle-line)!important; border-radius:8px!important; color:var(--hassle-secondary)!important; background:var(--hassle-raised)!important; }
+.asset-type-pill { color:var(--hassle-secondary)!important; background:rgba(17,20,22,.92)!important; border:1px solid var(--hassle-line)!important; }
+.profile-heading-user,.profile-inventory-heading small,.asset-id { color:var(--hassle-muted)!important; letter-spacing:0!important; }
+button,.nav-item { text-transform:none!important; }
+
+/* 5. Type */
+body,button,input,select,textarea { font-family:Manrope,ui-sans-serif,system-ui,sans-serif!important; }
+.page-heading h1,.market-heading-row h2,.section-title h2,.profile-card h2,
+.profile-inventory-card h2,.profile-heading h1 { font-weight:600!important; letter-spacing:-.02em!important; }
+.page-heading p,.profile-card p,.profile-inventory-card p,.market-heading-row p,.inventory-transfer-hint { font-size:13px!important; font-weight:400!important; line-height:1.55!important; }
+.market-live-stats strong,.account-stat strong,.profile-balance-values strong,.asset-card-footer strong,.asset-number { font-variant-numeric:tabular-nums!important; font-weight:600!important; letter-spacing:0!important; }
+.eyebrow,.brand small,.sidebar-version,.nav-caption { font-size:11px!important; font-weight:500!important; }
+.account-stat small,.market-live-stats span,.profile-inventory-heading small { font-size:11px!important; font-weight:400!important; }
+.profile-main .profile-balance-values small,.profile-main .profile-wallet-link .ton-wallet-button,
+.profile-main .profile-wallet-link .ton-wallet-address strong,.profile-main .profile-wallet-link .ton-wallet-address small,
+.profile-main .profile-wallet-link .ton-wallet-network,.profile-main .profile-wallet-link .ton-wallet-message,
+.profile-main .profile-wallet-link .ton-wallet-disconnect { font-size:11px!important; }
+
+/* 6. Layout */
+.market-overview.catalog-first { max-width:100%; }
+.market-live-stats { grid-template-columns:repeat(3,minmax(0,1fr))!important; }
+.market-live-stats strong { font-size:20px!important; }
+.profile-main { display:grid!important; grid-template-columns:44px minmax(0,1fr) minmax(152px,184px)!important; align-items:center!important; column-gap:12px!important; row-gap:8px!important; }
+.profile-main>.profile-avatar { width:44px!important; height:44px!important; border-radius:12px!important; }
+.profile-main>div:nth-child(2) { min-width:0; }
+.profile-main .profile-side-tools { grid-column:3; grid-row:1/span 2; display:grid!important; grid-template-columns:minmax(0,1fr)!important; gap:8px!important; width:100%!important; }
+.profile-main .profile-balance-chip { width:100%!important; min-width:0!important; min-height:40px!important; padding:6px 8px!important; gap:8px!important; }
+.profile-main .profile-balance-token { width:24px!important; height:24px!important; flex:0 0 24px!important; }
+.profile-main .profile-wallet-link { width:100%!important; min-width:0!important; }
+.profile-main .profile-wallet-link .ton-wallet-button { min-height:36px!important; height:auto!important; padding:6px 8px!important; }
+.profile-main .telegram-verified-state { grid-column:2; grid-row:2; justify-self:start; }
+.profile-inventory-card { grid-column:1/-1!important; }
+@media(max-width:560px){
+  .market-heading-row { align-items:flex-start!important; margin:16px 0 12px!important; }
+  .market-heading-row h2 { font-size:22px!important; line-height:1.2!important; }
+  .market-heading-row .refresh-button { max-width:132px; }
+  .market-live-stats { gap:8px!important; }
+  .market-live-stats>div { padding:10px 8px!important; }
+  .market-live-stats span { font-size:11px!important; line-height:1.3!important; }
+  .market-live-stats strong { font-size:18px!important; }
+  .market-toolbar { grid-template-columns:minmax(0,1fr) 44px!important; }
+  .filter-open-button { min-width:44px!important; width:44px!important; padding:0!important; font-size:0!important; }
+  .filter-open-button .filter-icon { font-size:initial!important; }
+  .profile-main { grid-template-columns:40px minmax(0,1fr) 128px!important; padding:12px!important; column-gap:8px!important; }
+  .profile-main>.profile-avatar { width:40px!important; height:40px!important; }
+  .profile-main .profile-balance-chip { min-height:38px!important; padding:6px!important; gap:6px!important; }
+  .profile-main .profile-balance-token { width:22px!important; height:22px!important; flex-basis:22px!important; }
+  .profile-main .profile-wallet-link .ton-wallet-button { min-height:34px!important; }
+  .profile-main h2 { font-size:15px!important; }
+  .profile-main p { font-size:11px!important; }
+  .profile-tabs { top:58px!important; }
+  .profile-stats-grid { grid-template-columns:repeat(2,minmax(0,1fr))!important; }
+  .profile-import-actions { grid-template-columns:1fr!important; }
+  .profile-import-button { min-height:40px!important; font-size:11px!important; }
+  .asset-card-content { padding:12px!important; }
+}
+@media(max-width:380px){
+  .profile-main { grid-template-columns:36px minmax(0,1fr) 112px!important; column-gap:6px!important; padding:10px!important; }
+  .profile-main>.profile-avatar { width:36px!important; height:36px!important; }
+  .profile-main .profile-balance-chip { gap:4px!important; padding:4px!important; }
+}
+
+/* 7. Details */
+.asset-card,.profile-card,.profile-inventory-card,.order-card { border-radius:16px!important; }
+.asset-art { border-radius:15px 15px 0 0!important; }
+.asset-card-content { border-radius:0 0 15px 15px!important; }
+.market-search,.filter-open-button,.profile-import-button,.profile-main .profile-balance-chip,.ton-wallet-button { border-radius:10px!important; }
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible { outline:2px solid var(--hassle-accent)!important; outline-offset:2px!important; }
+.asset-id,.profile-heading-user,.market-live-stats strong,.account-stat strong,.profile-balance-values strong { font-variant-numeric:tabular-nums; }
+.profile-stats-grid .account-stat strong { color:var(--hassle-text)!important; font-size:20px!important; }
+.profile-stats-grid .account-stat small { color:var(--hassle-muted)!important; }
+.profile-import-button:disabled { opacity:.48!important; }
+
+/* 8. Visuals */
+.asset-art { position:relative; overflow:hidden; background:#1b2024!important; background-image:none!important; color:var(--hassle-text)!important; }
+.asset-art-username,.asset-art-number { background:radial-gradient(ellipse at 50% 38%,#30383e 0%,#1b2024 66%)!important; }
+.asset-art-username .asset-at { color:#d3dde2!important; font-size:28px!important; font-weight:400!important; }
+.asset-art-username strong { color:#f0f3f4!important; font-size:clamp(20px,3vw,30px)!important; font-weight:600!important; letter-spacing:-.03em!important; }
+.asset-number { color:#edf1f2!important; font-size:clamp(30px,5vw,44px)!important; font-weight:600!important; letter-spacing:.02em!important; }
+.asset-art-username>small,.asset-art-number>small { color:#aab5bb!important; font-size:11px!important; letter-spacing:0!important; }
+.asset-gift-image { display:block; width:100%; height:100%; object-fit:cover; }
+.asset-preview-placeholder { color:#aeb8bd!important; background:#1b2024!important; }
+.asset-preview-placeholder .asset-placeholder-icon { color:#aeb8bd!important; filter:none!important; }
+.asset-card { transition:border-color 150ms ease,background-color 150ms ease!important; }
+.asset-card:hover { transform:none!important; border-color:rgba(197,214,222,.24)!important; box-shadow:none!important; }
+.asset-art:before,.asset-art:after { box-shadow:none!important; }
+.state-brand-art { filter:none!important; }
+
+/* 9. Motion */
+.nav-item,.profile-tabs button,.market-category-rail button,.profile-import-button,
+.refresh-button,.load-more,.asset-offer-button,.asset-details-button,
+.search-button,.publish-button {
+  transition:color 140ms ease,background-color 140ms ease,border-color 140ms ease,
+    opacity 140ms ease,transform 100ms ease!important;
+  -webkit-tap-highlight-color:transparent;
+}
+.nav-item:active,.profile-tabs button:active,.market-category-rail button:active,
+.profile-import-button:active,.refresh-button:active,.load-more:active,
+.asset-offer-button:active,.asset-details-button:active,.search-button:active,
+.publish-button:active { transform:translateY(1px)!important; }
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after { animation-duration:.01ms!important; animation-iteration-count:1!important; transition-duration:.01ms!important; scroll-behavior:auto!important; }
+}
