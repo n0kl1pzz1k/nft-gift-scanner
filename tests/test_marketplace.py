@@ -159,7 +159,7 @@ class SharedMarketplaceTests(unittest.TestCase):
         assets = []
         for suffix, title in (("a", "Checkout TON NFT Gift"), ("b", "Second TON NFT Gift")):
             assets.append(marketplace.register_verified_asset(
-                source="ton_nft",
+                source="telegram_gift",
                 external_asset_id="0:" + suffix * 64,
                 owner_telegram_id="101",
                 title=title,
