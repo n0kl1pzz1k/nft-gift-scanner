@@ -1037,8 +1037,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
   justify-content:flex-start!important;
   min-width:0!important;
   width:100%!important;
-  min-height:40px!important;
-  padding:6px 8px!important;
+  height:42px!important;
+  min-height:42px!important;
+  max-height:44px!important;
+  box-sizing:border-box!important;
+  padding:4px 8px!important;
   gap:7px!important;
   overflow:hidden!important;
 }
