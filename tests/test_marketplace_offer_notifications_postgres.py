@@ -57,13 +57,13 @@ def test_postgres_offer_notifications_follow_transitions_and_are_private():
                 "id": "303", "username": "outsider", "first_name": "Outsider",
             })
             asset = marketplace.register_verified_asset(
-                source="telegram_username",
+                source="ton_nft",
                 external_asset_id="offer-notification-asset",
                 owner_telegram_id="101",
                 title="Notification lifecycle gift",
-                asset_type="username",
+                asset_type="gift",
                 image_url="",
-                verification_method="telegram_username_owner",
+                verification_method="ton_connect_proof",
                 verification_reference="offer-notification-verified-reference",
             )
 
