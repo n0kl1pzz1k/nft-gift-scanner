@@ -63,6 +63,7 @@ def test_proposal_binding_is_idempotent_and_rejects_parameter_reuse():
         "actions_payload_hash": "a" * 64,
         "signer_address": "0:" + "22" * 32,
         "signer_index": 0,
+        "signer_telegram_id": "10001",
         "expiration_date": 4700,
         "now": 1200,
     }
@@ -83,7 +84,7 @@ def test_verified_order_must_match_prepared_action_hash_and_is_bound_once():
         actions_payload_hash="a" * 64,
         signer_address="0:" + "22" * 32,
         signer_index=0,
-        expiration_date=4700,
+        signer_telegram_id="10001", expiration_date=4700,
         now=1200,
     )
     with pytest.raises(Exception, match="does not match"):
@@ -120,7 +121,7 @@ def test_second_signer_must_be_distinct_and_execution_terminal_state_is_idempote
         actions_payload_hash="a" * 64,
         signer_address="0:" + "22" * 32,
         signer_index=0,
-        expiration_date=4700,
+        signer_telegram_id="10001", expiration_date=4700,
         now=1200,
     )
     record_verified_order(
@@ -132,11 +133,12 @@ def test_second_signer_must_be_distinct_and_execution_terminal_state_is_idempote
         save_prepared_approval(
             conn, withdrawal_id=withdrawal["id"],
             signer_address="0:" + "22" * 32, signer_index=0,
+            signer_telegram_id="10002",
         )
     prepared = save_prepared_approval(
         conn, withdrawal_id=withdrawal["id"],
         signer_address="0:" + "44" * 32, signer_index=1,
-        now=1400,
+        signer_telegram_id="10002", now=1400,
     )
     assert prepared["status"] == "approval_prepared"
     submitted = mark_approval_submitted(conn, withdrawal_id=withdrawal["id"], now=1500)
@@ -149,6 +151,34 @@ def test_second_signer_must_be_distinct_and_execution_terminal_state_is_idempote
         conn, withdrawal_id=withdrawal["id"], status="executed", now=1700
     )
     assert replay["status"] == "executed"
+    conn.close()
+
+
+def test_two_wallets_on_one_telegram_account_cannot_provide_both_signatures():
+    conn, withdrawal = _connection()
+    save_prepared_proposal(
+        conn, withdrawal_id=withdrawal["id"],
+        memo="HASSLE NFT payout " + withdrawal["id"],
+        actions_payload_hash="c" * 64,
+        signer_address="0:" + "22" * 32, signer_index=0,
+        signer_telegram_id="10001", expiration_date=4700, now=1200,
+    )
+    record_verified_order(
+        conn, withdrawal_id=withdrawal["id"], order_seqno=8,
+        order_address="0:" + "33" * 32, actions_payload_hash="c" * 64, now=1300,
+    )
+    with pytest.raises(Exception, match="different Telegram account"):
+        save_prepared_approval(
+            conn, withdrawal_id=withdrawal["id"],
+            signer_address="0:" + "44" * 32, signer_index=1,
+            signer_telegram_id="10001", now=1400,
+        )
+    approved = save_prepared_approval(
+        conn, withdrawal_id=withdrawal["id"],
+        signer_address="0:" + "44" * 32, signer_index=1,
+        signer_telegram_id="10002", now=1500,
+    )
+    assert approved["second_signer_telegram_id"] == "10002"
     conn.close()
 
 
@@ -165,7 +195,7 @@ def test_expiry_requires_a_persisted_multisig_proposal():
         actions_payload_hash="a" * 64,
         signer_address="0:" + "22" * 32,
         signer_index=0,
-        expiration_date=4700,
+        signer_telegram_id="10001", expiration_date=4700,
         now=1200,
     )
     expired = set_withdrawal_multisig_status(

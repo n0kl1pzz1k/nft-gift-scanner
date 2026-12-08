@@ -221,6 +221,32 @@ def get_gram_withdrawal(conn: Any, withdrawal_id: str, user_id: str) -> dict[str
     return dict(row)
 
 
+def get_gram_withdrawal_for_signer(conn: Any, withdrawal_id: str) -> dict[str, Any]:
+    """Fetch a withdrawal by ID for an authenticated treasury signer only."""
+    row = conn.execute("SELECT * FROM gram_withdrawals WHERE id=?", (str(withdrawal_id),)).fetchone()
+    if row is None:
+        raise PaymentStateError("GRAM withdrawal not found")
+    return dict(row)
+
+
+def list_gram_withdrawal_signer_queue(conn: Any, limit: int = 100) -> list[dict[str, Any]]:
+    """Return pending withdrawals with persisted signer workflow metadata."""
+    bounded = max(1, min(int(limit), 200))
+    rows = conn.execute(
+        """SELECT w.id,w.user_id,w.network,w.destination_address,w.amount_nano,
+                  w.fee_nano,w.payout_nano,w.status,w.created_at,w.updated_at,
+                  m.status AS multisig_status,m.first_signer_index,
+                  m.first_signer_telegram_id,m.second_signer_index,
+                  m.second_signer_telegram_id,m.expiration_date
+           FROM gram_withdrawals w
+           LEFT JOIN gram_withdrawal_multisig m ON m.withdrawal_id=w.id
+           WHERE w.status IN ('queued','awaiting_multisig')
+           ORDER BY w.created_at ASC LIMIT ?""",
+        (bounded,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
 def list_gram_withdrawals(conn: Any, user_id: str, limit: int = 30) -> list[dict[str, Any]]:
     bounded = max(1, min(int(limit), 100))
     rows = conn.execute(
