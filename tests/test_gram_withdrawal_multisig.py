@@ -63,6 +63,7 @@ def test_proposal_binding_is_idempotent_and_rejects_parameter_reuse():
         "actions_payload_hash": "a" * 64,
         "signer_address": "0:" + "22" * 32,
         "signer_index": 0,
+        "signer_telegram_id": "10001",
         "expiration_date": 4700,
         "now": 1200,
     }
@@ -132,7 +133,7 @@ def test_second_signer_must_be_distinct_and_execution_terminal_state_is_idempote
         save_prepared_approval(
             conn, withdrawal_id=withdrawal["id"],
             signer_address="0:" + "22" * 32, signer_index=0,
-            signer_telegram_id="10001",
+            signer_telegram_id="10002",
         )
     prepared = save_prepared_approval(
         conn, withdrawal_id=withdrawal["id"],
