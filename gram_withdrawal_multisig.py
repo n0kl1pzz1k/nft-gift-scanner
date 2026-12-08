@@ -20,11 +20,13 @@ def initialize_gram_withdrawal_multisig_schema(conn: Any) -> None:
             actions_payload_hash TEXT NOT NULL,
             first_signer_address TEXT NOT NULL,
             first_signer_index INTEGER NOT NULL CHECK(first_signer_index BETWEEN 0 AND 2),
+            first_signer_telegram_id TEXT,
             expiration_date BIGINT NOT NULL,
             order_seqno BIGINT,
             order_address TEXT,
             second_signer_address TEXT,
             second_signer_index INTEGER CHECK(second_signer_index BETWEEN 0 AND 2),
+            second_signer_telegram_id TEXT,
             status TEXT NOT NULL CHECK(status IN (
                 'proposal_prepared','order_verified','approval_prepared',
                 'approval_submitted','executed','expired'
@@ -38,6 +40,16 @@ def initialize_gram_withdrawal_multisig_schema(conn: Any) -> None:
         CREATE INDEX IF NOT EXISTS idx_gram_withdrawal_multisig_status
         ON gram_withdrawal_multisig(status, updated_at)
     """)
+    # Existing rows receive nullable columns and fail closed until identity is verified.
+    if bool(getattr(conn, "supports_for_update", False)):
+        conn.execute("ALTER TABLE gram_withdrawal_multisig ADD COLUMN IF NOT EXISTS first_signer_telegram_id TEXT")
+        conn.execute("ALTER TABLE gram_withdrawal_multisig ADD COLUMN IF NOT EXISTS second_signer_telegram_id TEXT")
+    else:
+        columns = {str(row["name"]) for row in conn.execute("PRAGMA table_info(gram_withdrawal_multisig)").fetchall()}
+        if "first_signer_telegram_id" not in columns:
+            conn.execute("ALTER TABLE gram_withdrawal_multisig ADD COLUMN first_signer_telegram_id TEXT")
+        if "second_signer_telegram_id" not in columns:
+            conn.execute("ALTER TABLE gram_withdrawal_multisig ADD COLUMN second_signer_telegram_id TEXT")
 
 
 def get_withdrawal_multisig(conn: Any, withdrawal_id: str) -> dict[str, Any] | None:
@@ -50,8 +62,8 @@ def get_withdrawal_multisig(conn: Any, withdrawal_id: str) -> dict[str, Any] | N
 
 def save_prepared_proposal(
     conn: Any, *, withdrawal_id: str, memo: str, actions_payload_hash: str,
-    signer_address: str, signer_index: int, expiration_date: int,
-    now: int | None = None,
+    signer_address: str, signer_index: int, signer_telegram_id: str,
+    expiration_date: int, now: int | None = None,
 ) -> dict[str, Any]:
     timestamp = int(time.time()) if now is None else int(now)
     begin_write(conn, f"gram-withdrawal-multisig:{withdrawal_id}")
@@ -60,15 +72,19 @@ def save_prepared_proposal(
             "SELECT * FROM gram_withdrawal_multisig WHERE withdrawal_id=?",
             (str(withdrawal_id),),
         ).fetchone()
+        telegram_id = str(signer_telegram_id).strip()
+        if not telegram_id.isdigit():
+            raise ValueError("A valid Telegram identity is required for the first signer")
         expected = (
             str(memo), str(actions_payload_hash), str(signer_address),
-            int(signer_index), int(expiration_date),
+            int(signer_index), telegram_id, int(expiration_date),
         )
         if existing is not None:
             row = dict(existing)
             actual = (
                 row["memo"], row["actions_payload_hash"], row["first_signer_address"],
-                int(row["first_signer_index"]), int(row["expiration_date"]),
+                int(row["first_signer_index"]), str(row.get("first_signer_telegram_id") or ""),
+                int(row["expiration_date"]),
             )
             if actual != expected:
                 raise PaymentConflict("Withdrawal already has a different multisig proposal")
@@ -79,10 +95,10 @@ def save_prepared_proposal(
         conn.execute(
             """INSERT INTO gram_withdrawal_multisig
                (withdrawal_id,memo,actions_payload_hash,first_signer_address,
-                first_signer_index,expiration_date,status,created_at,updated_at)
-               VALUES (?,?,?,?,?,?,'proposal_prepared',?,?)""",
+                first_signer_index,first_signer_telegram_id,expiration_date,status,created_at,updated_at)
+               VALUES (?,?,?,?,?,?,?,'proposal_prepared',?,?)""",
             (str(withdrawal_id), str(memo), str(actions_payload_hash),
-             str(signer_address), int(signer_index), int(expiration_date),
+             str(signer_address), int(signer_index), telegram_id, int(expiration_date),
              timestamp, timestamp),
         )
         row = get_withdrawal_multisig(conn, withdrawal_id)
@@ -132,7 +148,7 @@ def record_verified_order(
 
 def save_prepared_approval(
     conn: Any, *, withdrawal_id: str, signer_address: str,
-    signer_index: int, now: int | None = None,
+    signer_index: int, signer_telegram_id: str, now: int | None = None,
 ) -> dict[str, Any]:
     timestamp = int(time.time()) if now is None else int(now)
     begin_write(conn, f"gram-withdrawal-multisig:{withdrawal_id}")
@@ -144,10 +160,22 @@ def save_prepared_approval(
         if row is None:
             raise PaymentStateError("Verified multisig order was not found for this withdrawal")
         data = dict(row)
+        telegram_id = str(signer_telegram_id).strip()
+        if not telegram_id.isdigit():
+            raise ValueError("A valid Telegram identity is required for the second signer")
+        first_telegram_id = str(data.get("first_signer_telegram_id") or "")
+        if not first_telegram_id:
+            raise PaymentStateError("Legacy proposal has no verified first-signer identity")
+        if telegram_id == first_telegram_id:
+            raise PaymentConflict("The second approval must come from a different Telegram account")
         if str(signer_address) == str(data["first_signer_address"]):
             raise PaymentConflict("The second approval must come from a different signer wallet")
         if data["status"] == "approval_prepared":
-            if data["second_signer_address"] != str(signer_address) or int(data["second_signer_index"]) != int(signer_index):
+            if (
+                data["second_signer_address"] != str(signer_address)
+                or int(data["second_signer_index"]) != int(signer_index)
+                or str(data.get("second_signer_telegram_id") or "") != telegram_id
+            ):
                 raise PaymentConflict("A different second signer is already preparing this withdrawal")
             conn.rollback()
             return data
@@ -155,10 +183,10 @@ def save_prepared_approval(
             raise PaymentStateError("Withdrawal is not awaiting a second signer")
         conn.execute(
             """UPDATE gram_withdrawal_multisig
-               SET second_signer_address=?,second_signer_index=?,
+               SET second_signer_address=?,second_signer_index=?,second_signer_telegram_id=?,
                    status='approval_prepared',updated_at=?
                WHERE withdrawal_id=? AND status='order_verified'""",
-            (str(signer_address), int(signer_index), timestamp, str(withdrawal_id)),
+            (str(signer_address), int(signer_index), telegram_id, timestamp, str(withdrawal_id)),
         )
         result = get_withdrawal_multisig(conn, withdrawal_id)
         conn.commit()
