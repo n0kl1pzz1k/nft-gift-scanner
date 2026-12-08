@@ -884,6 +884,7 @@ async def list_gram_withdrawal_multisig_queue(
         elif row["status"] == "awaiting_multisig":
             if (
                 intent_status not in {"order_verified", "approval_prepared"}
+                or not row.get("first_signer_telegram_id")
                 or str(row.get("first_signer_telegram_id") or "") == str(user["id"])
                 or (row.get("second_signer_telegram_id") is not None
                     and str(row["second_signer_telegram_id"]) != str(user["id"]))
@@ -1002,6 +1003,11 @@ async def confirm_my_gram_withdrawal_proposal(
     if withdrawal["status"] != "queued":
         raise HTTPException(status_code=409, detail="This withdrawal is no longer queued and cannot accept a proposal")
     treasury, config = await _verified_hassle_withdrawal_multisig()
+    first_signer_index = _verified_withdrawal_signer_index(
+        str(user["id"]), str(intent["first_signer_address"]), config
+    )
+    if first_signer_index != int(intent["first_signer_index"]):
+        raise HTTPException(status_code=403, detail="The original proposal signer wallet is no longer verified")
     try:
         from ton_multisig import fetch_ton_multisig_orders
         orders = await fetch_ton_multisig_orders(treasury, int(config["next_order_seqno"]), limit=50)
@@ -1151,6 +1157,11 @@ async def confirm_my_gram_withdrawal_approval(
     ):
         raise HTTPException(status_code=403, detail="Only the independent second-signer Telegram account can confirm this approval")
     treasury, config = await _verified_hassle_withdrawal_multisig()
+    second_signer_index = _verified_withdrawal_signer_index(
+        str(user["id"]), str(intent["second_signer_address"]), config
+    )
+    if second_signer_index != int(intent["second_signer_index"]):
+        raise HTTPException(status_code=403, detail="The original approval signer wallet is no longer verified")
     try:
         from ton_multisig import fetch_ton_multisig_orders
         orders = await fetch_ton_multisig_orders(treasury, int(config["next_order_seqno"]), limit=50)
