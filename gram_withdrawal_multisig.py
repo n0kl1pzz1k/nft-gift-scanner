@@ -168,6 +168,10 @@ def save_prepared_approval(
             raise PaymentStateError("Legacy proposal has no verified first-signer identity")
         if telegram_id == first_telegram_id:
             raise PaymentConflict("The second approval must come from a different Telegram account")
+        if isinstance(signer_index, bool) or int(signer_index) not in {0, 1, 2}:
+            raise ValueError("A valid treasury signer index is required")
+        if int(signer_index) == int(data["first_signer_index"]):
+            raise PaymentConflict("The second approval must use a different treasury signer index")
         if str(signer_address) == str(data["first_signer_address"]):
             raise PaymentConflict("The second approval must come from a different signer wallet")
         if data["status"] == "approval_prepared":
