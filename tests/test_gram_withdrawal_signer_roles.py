@@ -123,6 +123,7 @@ class GramWithdrawalSignerRoleTests(unittest.TestCase):
         withdrawal = self._create_withdrawal(awaiting_second=True)
         headers = {"X-Telegram-Init-Data": self.sessions[SECOND_SIGNER]}
         order = {
+            "address": "0:" + "cc" * 32,
             "order_seqno": 77,
             "sent_for_execution": False,
             "expiration_date": int(time.time()) + 600,
